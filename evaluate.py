@@ -1,0 +1,104 @@
+import os
+import yaml
+import torch
+import numpy as np
+from sklearn.metrics import r2_score, f1_score, precision_score, recall_score, confusion_matrix
+from utils.data_loader import get_dataloaders
+from models.swift_model import SwiftE4v2
+
+def load_config(config_path="configs/swift.yaml"):
+    with open(config_path, "r") as f:
+        return yaml.safe_load(f)
+
+@torch.no_grad()
+def evaluate_model():
+    config = load_config()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Evaluating on device: {device}")
+    
+    # Dataloaders (Val/Test loader)
+    _, val_loader = get_dataloaders(
+        hdf5_path=config["data"]["hdf5_path"],
+        batch_size=config["training"]["batch_size"],
+        num_workers=config["training"]["num_workers"]
+    )
+    
+    # Model
+    model = SwiftE4v2(
+        in_channels=config["model"]["in_channels"],
+        cnn_out_dim=config["model"]["cnn_out_dim"],
+        meta_dim=config["model"]["meta_dim"],
+        meta_emb_dim=config["model"]["meta_emb_dim"],
+        d_model=config["model"]["d_model"],
+        num_heads=config["model"]["num_heads"],
+        num_layers=config["model"]["num_layers"],
+        num_inducing=config["model"]["num_inducing"],
+        num_mix_components=config["model"]["num_mix_components"]
+    ).to(device)
+    
+    checkpoint_path = "output/checkpoints/best_swift_e4v2.pth"
+    if os.path.exists(checkpoint_path):
+        model.load_state_dict(torch.load(checkpoint_path, map_location=device))
+        print(f"Loaded checkpoint: {checkpoint_path}")
+    else:
+        print("Warning: Checkpoint not found. Evaluating with random initialization.")
+    
+    model.eval()
+    
+    all_targets = []
+    all_preds_mu = []
+    all_cls_targets = []
+    all_cls_preds = []
+    
+    mmi_threshold = config["loss"]["mmi_threshold"]
+    
+    for acc, meta, pga, domain in val_loader:
+        acc, meta, pga = acc.to(device), meta.to(device), pga.to(device)
+        
+        pi_logits, mu, log_b, cls_logits = model(acc, meta)
+        
+        # 1. MDN Expected PGA
+        pi = torch.softmax(pi_logits, dim=-1)
+        expected_mu = torch.sum(pi * mu, dim=-1) # (B, S)
+        
+        # 2. Classification
+        cls_target = (pga > mmi_threshold).float()
+        cls_prob = torch.sigmoid(cls_logits)
+        cls_pred = (cls_prob > 0.5).float()
+        
+        # Store for metrics
+        # Filter out padding (pga == 0) if any, but our loader pads with zeros?
+        # Actually our target PGA is heavily negative in log10 (e.g. -8.0). Zero is NOT padding in log10!
+        # Wait, dynamic_padding_collate pads pga with exactly 0.0. Real log10 PGA is negative.
+        # So we can filter out targets == 0.0
+        mask = (pga != 0.0)
+        
+        all_targets.append(pga[mask].cpu().numpy())
+        all_preds_mu.append(expected_mu[mask].cpu().numpy())
+        all_cls_targets.append(cls_target[mask].cpu().numpy())
+        all_cls_preds.append(cls_pred[mask].cpu().numpy())
+        
+    y_true = np.concatenate(all_targets)
+    y_pred = np.concatenate(all_preds_mu)
+    
+    c_true = np.concatenate(all_cls_targets)
+    c_pred = np.concatenate(all_cls_preds)
+    
+    r2 = r2_score(y_true, y_pred)
+    prec = precision_score(c_true, c_pred, zero_division=0)
+    rec = recall_score(c_true, c_pred, zero_division=0)
+    f1 = f1_score(c_true, c_pred, zero_division=0)
+    cm = confusion_matrix(c_true, c_pred)
+    
+    print("\n--- Regression Metrics ---")
+    print(f"R-squared (R2): {r2:.4f}")
+    
+    print("\n--- Classification Metrics (MMI > 5) ---")
+    print(f"Precision: {prec:.4f}")
+    print(f"Recall:    {rec:.4f}")
+    print(f"F1-Score:  {f1:.4f}")
+    print("Confusion Matrix:")
+    print(cm)
+    
+if __name__ == "__main__":
+    evaluate_model()
