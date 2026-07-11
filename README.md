@@ -1,3 +1,4 @@
+
 # SWIFT: Seismic Waveform-based Inference for Fast warnings in Taiwan & Indonesia
 
 **SWIFT (E4-v2)** is a state-of-the-art Earthquake Early Warning (EEW) deep learning model engineered to accurately predict the Peak Ground Acceleration (PGA) and intensity of incoming earthquakes in real-time. Designed specifically to overcome extreme domain shifts and spatial network sparsity, SWIFT successfully bridges the gap between dense sensor networks (e.g., Taiwan) and sparse sensor architectures (e.g., Indonesia).
