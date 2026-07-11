@@ -3,6 +3,7 @@
 *.h5
 *.csv
 *.png
+!assets/*.png
 *.pdf
 data_analysis/
 plots/

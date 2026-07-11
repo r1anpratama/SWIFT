@@ -162,11 +162,11 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
     
     events_df = pd.read_hdf(hdf5_path, key='metadata/event_metadata')
     
-    # Identify domains based on average nsta
+    # Identify Domains
     d0_mean_nsta = events_df[events_df['domain'] == 0]['nsta'].mean()
     d1_mean_nsta = events_df[events_df['domain'] == 1]['nsta'].mean()
-    
     tw_code = 0 if d0_mean_nsta > d1_mean_nsta else 1
+    id_code = 1 - tw_code
     
     import h5py
     with h5py.File(hdf5_path, 'r') as f:
@@ -175,11 +175,22 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
     events_df['eq_str'] = 'eew_' + events_df['EQ_ID'].astype(str)
     events_df = events_df[events_df['eq_str'].isin(valid_keys)]
     
-    all_keys = events_df['eq_str'].values
+    # 1. Extract Test Set: Indonesia AND Year 2023
+    test_mask = (events_df['domain'] == id_code) & (events_df['year'] == 2023)
+    test_keys = events_df[test_mask]['eq_str'].values
+    
+    # 2. Extract Remaining for Train/Val
+    remaining_df = events_df[~test_mask]
+    
     domain_map = dict(zip(events_df['eq_str'], events_df['domain']))
     
-    # Stratified split by domain to ensure ID and TW are proportionally represented
-    train_keys, val_keys = train_test_split(all_keys, test_size=0.1, stratify=events_df['domain'], random_state=42)
+    # 3. Split remaining 80% Train, 20% Val
+    train_keys, val_keys = train_test_split(
+        remaining_df['eq_str'].values, 
+        test_size=0.2, 
+        stratify=remaining_df['domain'], 
+        random_state=42
+    )
     
     train_dataset = EEWDataset(
         hdf5_path=hdf5_path,
@@ -195,7 +206,16 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         event_keys=val_keys,
         domain_map=domain_map,
         is_training=False,
-        synthetic_sparse=False, # We want to evaluate on true sparsity
+        synthetic_sparse=False,
+        meta_dim=10
+    )
+    
+    test_dataset = EEWDataset(
+        hdf5_path=hdf5_path,
+        event_keys=test_keys,
+        domain_map=domain_map,
+        is_training=False,
+        synthetic_sparse=False, # True sparsity for test set
         meta_dim=10
     )
     
@@ -217,4 +237,13 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         pin_memory=True
     )
     
-    return train_loader, val_loader
+    test_loader = DataLoader(
+        test_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        collate_fn=dynamic_padding_collate,
+        pin_memory=True
+    )
+    
+    return train_loader, val_loader, test_loader

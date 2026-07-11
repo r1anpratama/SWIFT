@@ -16,8 +16,8 @@ def evaluate_model():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Evaluating on device: {device}")
     
-    # Dataloaders (Val/Test loader)
-    _, val_loader = get_dataloaders(
+    # Data
+    train_loader, val_loader, test_loader = get_dataloaders(
         hdf5_path=config["data"]["hdf5_path"],
         batch_size=config["training"]["batch_size"],
         num_workers=config["training"]["num_workers"]
@@ -52,7 +52,7 @@ def evaluate_model():
     
     mmi_threshold = config["loss"]["mmi_threshold"]
     
-    for acc, meta, pga, domain in val_loader:
+    for acc, meta, pga, dom in test_loader:
         acc, meta, pga = acc.to(device), meta.to(device), pga.to(device)
         
         pi_logits, mu, log_b, cls_logits = model(acc, meta)

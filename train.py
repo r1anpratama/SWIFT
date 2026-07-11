@@ -83,8 +83,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
     
-    # Dataloaders
-    train_loader, val_loader = get_dataloaders(
+    # Data
+    train_loader, val_loader, test_loader = get_dataloaders(
         hdf5_path=config["data"]["hdf5_path"],
         batch_size=config["training"]["batch_size"],
         num_workers=config["training"]["num_workers"]
