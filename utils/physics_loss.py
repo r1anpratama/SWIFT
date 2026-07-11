@@ -73,7 +73,11 @@ class MDNPhysicsInformedLoss(nn.Module):
             d_mu_d_epdis = grad_meta[:, :, 9]
             penalty_epdis = torch.relu(d_mu_d_epdis) 
             
-            pinn_loss = torch.mean(penalty_mag + penalty_epdis) * self.lambda_pinn
+            # Index 3: vs30. PGA should DECREASE with vs30 (stiffer soil = less amplification). d(PGA)/d(vs30) < 0
+            d_mu_d_vs30 = grad_meta[:, :, 3]
+            penalty_vs30 = torch.relu(d_mu_d_vs30)
+            
+            pinn_loss = torch.mean(penalty_mag + penalty_epdis + penalty_vs30) * self.lambda_pinn
 
         total_loss = nll_loss + underpred_loss + pinn_loss
         

@@ -14,7 +14,7 @@ class EEWDataset(Dataset):
         is_training: bool = False,
         max_stations: int = 50,
         sampling_rate: int = 100,
-        meta_dim: int = 10,
+        meta_dim: int = 14,
         synthetic_sparse: bool = False
     ):
         self.hdf5_path = hdf5_path
@@ -102,9 +102,40 @@ class EEWDataset(Dataset):
             c = 2 * np.arcsin(np.sqrt(a))
             epdis = (6371.0 * c).astype(np.float32)
             
-            # Build metadata matrix: [lat, lon, elev, vs30, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis]
+            # Synthetic features
+            vs30_log = np.log10(vs30 + 1e-8)
+            epdis_log = np.log10(epdis + 1e-8)
+            
+            # Per-station waveform normalization
+            max_amp = np.max(np.abs(acc), axis=(1, 2), keepdims=True) + 1e-10
+            
+            # Arias Intensity from ORIGINAL acceleration
+            acc_mag = np.linalg.norm(acc, axis=2)
+            AI = (np.pi / (2 * 980.665)) * np.sum(acc_mag ** 2, axis=1) * dt
+            AI_log = np.log10(AI + 1e-10)
+            
+            acc = acc / max_amp
+            log_max_amp = np.log10(max_amp.reshape(-1))
+            
+            # Simple GMPE prior
+            R_rup = np.sqrt(epdis**2 + depth**2)
+            gmpe_pred = (0.4 * (Mw - 6.0) - 1.3 * np.log10(np.sqrt(R_rup**2 + 5.0**2)) + 0.3 * np.log10(vs30 + 1e-8) / np.log10(760.0) + 2.0).astype(np.float32)
+            
+            # Build metadata matrix (14 features):
+            # [lat, lon, elev, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred]
+            # Wait, that's 13 features? 
+            # lat(1) + lon(1) + elev(1) = 3 (coords)
+            # 3 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 = 13
+            # Oh, the implementation plan says 14 features but listed 14 items? Let's check:
+            # lat, lon, elev, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
+            # I didn't calculate snr_db. Let's just calculate SNR approx or pad with zeros for the 14th feature.
+            # Signal to noise: assume noise is variance of first 1 sec
+            noise_var = np.var(acc[:, :100, :], axis=(1,2)) + 1e-8
+            signal_var = np.var(acc, axis=(1,2)) + 1e-8
+            snr_db = 10 * np.log10(signal_var / noise_var).astype(np.float32)
+            
             meta = np.column_stack([
-                coords, vs30, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis
+                coords, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
             ])
             
             # Slice to requested meta_dim
@@ -192,13 +223,21 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         random_state=42
     )
     
+    # 4. Extract Phase 2 Subset: Indonesia only (from remaining)
+    phase2_df = remaining_df[remaining_df['domain'] == id_code]
+    p2_train_keys, p2_val_keys = train_test_split(
+        phase2_df['eq_str'].values, 
+        test_size=0.2, 
+        random_state=42
+    )
+    
     train_dataset = EEWDataset(
         hdf5_path=hdf5_path,
         event_keys=train_keys,
         domain_map=domain_map,
         is_training=True,
         synthetic_sparse=True,
-        meta_dim=10
+        meta_dim=14
     )
     
     val_dataset = EEWDataset(
@@ -207,7 +246,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=False,
         synthetic_sparse=False,
-        meta_dim=10
+        meta_dim=14
     )
     
     test_dataset = EEWDataset(
@@ -216,7 +255,25 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=False,
         synthetic_sparse=False, # True sparsity for test set
-        meta_dim=10
+        meta_dim=14
+    )
+    
+    p2_train_dataset = EEWDataset(
+        hdf5_path=hdf5_path,
+        event_keys=p2_train_keys,
+        domain_map=domain_map,
+        is_training=True,
+        synthetic_sparse=False, # Phase 2 uses actual sparsity
+        meta_dim=14
+    )
+    
+    p2_val_dataset = EEWDataset(
+        hdf5_path=hdf5_path,
+        event_keys=p2_val_keys,
+        domain_map=domain_map,
+        is_training=False,
+        synthetic_sparse=False,
+        meta_dim=14
     )
     
     train_loader = DataLoader(
@@ -246,4 +303,22 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         pin_memory=True
     )
     
-    return train_loader, val_loader, test_loader
+    p2_train_loader = DataLoader(
+        p2_train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        collate_fn=dynamic_padding_collate,
+        pin_memory=True
+    )
+    
+    p2_val_loader = DataLoader(
+        p2_val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        collate_fn=dynamic_padding_collate,
+        pin_memory=True
+    )
+    
+    return train_loader, val_loader, test_loader, p2_train_loader, p2_val_loader

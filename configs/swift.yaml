@@ -1,7 +1,7 @@
 model:
   in_channels: 3
   cnn_out_dim: 128
-  meta_dim: 10
+  meta_dim: 14
   meta_emb_dim: 64
   d_model: 256
   num_heads: 8
@@ -12,7 +12,10 @@ model:
 training:
   batch_size: 16
   num_workers: 4
-  epochs: 100
+  phase1_epochs: 150
+  phase2_epochs: 150
+  early_stopping_patience: 20
+  mlflow_tracking: true
   learning_rate: 0.0005
   weight_decay: 0.01
   grad_clip: 1.0

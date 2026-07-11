@@ -1,0 +1,15 @@
+artifact_uri: file:///E:/Thesis/experiment/swift_v2/mlruns/1/eda60e66beff4d2284bfffbd1da266f2/artifacts
+end_time: 1783778939070
+entry_point_name: ''
+experiment_id: '1'
+lifecycle_stage: active
+run_id: eda60e66beff4d2284bfffbd1da266f2
+run_name: salty-turtle-47
+run_uuid: eda60e66beff4d2284bfffbd1da266f2
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1783777403564
+status: 3
+tags: []
+user_id: user

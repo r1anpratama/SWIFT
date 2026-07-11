@@ -17,7 +17,7 @@ def evaluate_model():
     print(f"Evaluating on device: {device}")
     
     # Data
-    train_loader, val_loader, test_loader = get_dataloaders(
+    p1_train, p1_val, p2_train, p2_val, test_loader = get_dataloaders(
         hdf5_path=config["data"]["hdf5_path"],
         batch_size=config["training"]["batch_size"],
         num_workers=config["training"]["num_workers"]
@@ -36,7 +36,7 @@ def evaluate_model():
         num_mix_components=config["model"]["num_mix_components"]
     ).to(device)
     
-    checkpoint_path = "output/checkpoints/best_swift_model.pth"
+    checkpoint_path = "output/checkpoints/best_swift_model_final.pth"
     if os.path.exists(checkpoint_path):
         model.load_state_dict(torch.load(checkpoint_path, map_location=device))
         print(f"Loaded checkpoint: {checkpoint_path}")

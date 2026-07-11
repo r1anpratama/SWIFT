@@ -50,6 +50,10 @@ class SWIFT(nn.Module):
         
         # 2. Classification Head (MMI > 5)
         self.classifier = nn.Linear(d_model, 1)
+        
+        # 3. Learned Uncertainty Weighting (Multi-Task)
+        self.log_sigma_mdn = nn.Parameter(torch.tensor(0.0))
+        self.log_sigma_cls = nn.Parameter(torch.tensor(0.0))
 
     def forward(self, acc, meta, mask=None):
         """
@@ -79,8 +83,14 @@ class SWIFT(nn.Module):
             attn_mask = mask.unsqueeze(1).unsqueeze(2)
             
         # 4. Spatial Aggregation
+        # Compute spatial bias (relative distance)
+        sta_coords = meta[:, :, :2]  # (B, S, 2) lat/lon
+        diff = sta_coords.unsqueeze(2) - sta_coords.unsqueeze(1)  # (B, S, S, 2)
+        pairwise_dist = torch.norm(diff, dim=-1)  # (B, S, S)
+        spatial_bias = -pairwise_dist.unsqueeze(1)  # (B, 1, S, S)
+        
         # Output shape is identical to input: (B, S, d_model)
-        out = self.transformer(x, mask=attn_mask, spatial_bias=None)
+        out = self.transformer(x, mask=attn_mask, spatial_bias=spatial_bias)
         
         # 5. Output Heads
         pi_logits = self.mdn_pi(out)
