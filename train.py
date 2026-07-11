@@ -166,11 +166,11 @@ def main():
         for epoch in range(1, phase1_epochs + 1):
             print(f"\n[Phase 1 | Epoch {epoch:03d} / {phase1_epochs:03d}]")
             tr_loss, tr_nll, tr_pinn, tr_cls = train_epoch(
-                model, p1_train_loader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val
+                model, train_loader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val
             )
             
-            val_loss, val_nll, val_pinn, val_cls = validate_epoch(
-                model, p1_val_loader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device
+            val_loss, val_nll, val_cls = validate_epoch(
+                model, val_loader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device
             )
             
             print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
