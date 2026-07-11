@@ -4,7 +4,7 @@ import torch
 import torch.optim as optim
 from tqdm import tqdm
 from utils.data_loader import get_dataloaders
-from models.swift_model import SwiftE4v2
+from models.swift_model import SWIFT
 from utils.physics_loss import MDNPhysicsInformedLoss, ClassificationLoss
 
 def load_config(config_path="configs/swift.yaml"):
@@ -91,7 +91,7 @@ def main():
     )
     
     # Model
-    model = SwiftE4v2(
+    model = SWIFT(
         in_channels=config["model"]["in_channels"],
         cnn_out_dim=config["model"]["cnn_out_dim"],
         meta_dim=config["model"]["meta_dim"],
@@ -126,8 +126,11 @@ def main():
     os.makedirs("output/checkpoints", exist_ok=True)
     best_val_loss = float("inf")
     
-    print("Starting Training...")
+    print("="*60)
+    print("                 SWIFT TRAINING ENGINE")
+    print("="*60)
     for epoch in range(1, config["training"]["epochs"] + 1):
+        print(f"\n[Epoch {epoch:03d} / {config['training']['epochs']:03d}]")
         tr_loss, tr_nll, tr_pinn, tr_cls = train_epoch(
             model, train_loader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val
         )
@@ -136,12 +139,13 @@ def main():
             model, val_loader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device
         )
         
-        print(f"Epoch {epoch:03d} | Train Loss: {tr_loss:.4f} (NLL: {tr_nll:.4f}, PINN: {tr_pinn:.4f}, CLS: {tr_cls:.4f}) | Val Loss: {val_loss:.4f} (NLL: {val_nll:.4f}, CLS: {val_cls:.4f})")
+        print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
+        print(f" -> Valid | Loss: {val_loss:.4f}  NLL: {val_nll:.4f}  CLS: {val_cls:.4f}")
         
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            torch.save(model.state_dict(), "output/checkpoints/best_swift_e4v2.pth")
-            print("  [*] Best checkpoint saved.")
+            torch.save(model.state_dict(), "output/checkpoints/best_swift_model.pth")
+            print("  [✓] Best checkpoint saved successfully.")
 
 if __name__ == "__main__":
     main()

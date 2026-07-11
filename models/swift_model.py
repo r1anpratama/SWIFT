@@ -3,7 +3,7 @@ import torch.nn as nn
 from .cnn_extractor import MultiScaleCNNEncoder
 from .transformer import EnhancedSetTransformer
 
-class SwiftE4v2(nn.Module):
+class SWIFT(nn.Module):
     def __init__(
         self, 
         in_channels=3, 
@@ -17,7 +17,7 @@ class SwiftE4v2(nn.Module):
         num_mix_components=3
     ):
         """
-        SWIFT E4-v2 Model for Earthquake Early Warning.
+        SWIFT Model for Earthquake Early Warning.
         Integrates MultiScale 1D CNN for waveforms and Enhanced Set Transformer for spatial aggregation.
         Outputs parameters for a Mixture Density Network (MDN) and a Binary Classifier.
         """

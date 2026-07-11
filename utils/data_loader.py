@@ -168,7 +168,13 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
     
     tw_code = 0 if d0_mean_nsta > d1_mean_nsta else 1
     
+    import h5py
+    with h5py.File(hdf5_path, 'r') as f:
+        valid_keys = set(f['data'].keys())
+        
     events_df['eq_str'] = 'eew_' + events_df['EQ_ID'].astype(str)
+    events_df = events_df[events_df['eq_str'].isin(valid_keys)]
+    
     all_keys = events_df['eq_str'].values
     domain_map = dict(zip(events_df['eq_str'], events_df['domain']))
     

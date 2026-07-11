@@ -4,7 +4,7 @@ import torch
 import numpy as np
 from sklearn.metrics import r2_score, f1_score, precision_score, recall_score, confusion_matrix
 from utils.data_loader import get_dataloaders
-from models.swift_model import SwiftE4v2
+from models.swift_model import SWIFT
 
 def load_config(config_path="configs/swift.yaml"):
     with open(config_path, "r") as f:
@@ -24,7 +24,7 @@ def evaluate_model():
     )
     
     # Model
-    model = SwiftE4v2(
+    model = SWIFT(
         in_channels=config["model"]["in_channels"],
         cnn_out_dim=config["model"]["cnn_out_dim"],
         meta_dim=config["model"]["meta_dim"],
@@ -36,7 +36,7 @@ def evaluate_model():
         num_mix_components=config["model"]["num_mix_components"]
     ).to(device)
     
-    checkpoint_path = "output/checkpoints/best_swift_e4v2.pth"
+    checkpoint_path = "output/checkpoints/best_swift_model.pth"
     if os.path.exists(checkpoint_path):
         model.load_state_dict(torch.load(checkpoint_path, map_location=device))
         print(f"Loaded checkpoint: {checkpoint_path}")
