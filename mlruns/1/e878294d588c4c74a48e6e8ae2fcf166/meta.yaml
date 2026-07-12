@@ -1,0 +1,15 @@
+artifact_uri: file:///E:/Thesis/experiment/swift_v2/mlruns/1/e878294d588c4c74a48e6e8ae2fcf166/artifacts
+end_time: 1783811306833
+entry_point_name: ''
+experiment_id: '1'
+lifecycle_stage: active
+run_id: e878294d588c4c74a48e6e8ae2fcf166
+run_name: peaceful-lamb-397
+run_uuid: e878294d588c4c74a48e6e8ae2fcf166
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1783811306214
+status: 3
+tags: []
+user_id: user
