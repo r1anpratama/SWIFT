@@ -1,10 +1,10 @@
 --- Regression Metrics ---
-R-squared (R2): 0.7895
+R-squared (R2): 0.7867
 
 --- Classification Metrics (MMI > 5) ---
-Precision: 0.8913
-Recall:    0.9965
-F1-Score:  0.9410
+Precision: 0.8750
+Recall:    0.9911
+F1-Score:  0.9294
 Confusion Matrix:
-[[1713   70]
- [   2  574]]
+[[2276  111]
+ [   7  777]]
