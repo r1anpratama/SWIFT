@@ -92,15 +92,22 @@ def evaluate_model():
     f1 = f1_score(c_true, c_pred, zero_division=0)
     cm = confusion_matrix(c_true, c_pred)
     
-    print("\n--- Regression Metrics ---")
-    print(f"R-squared (R2): {r2:.4f}")
-    
-    print("\n--- Classification Metrics (MMI > 5) ---")
-    print(f"Precision: {prec:.4f}")
-    print(f"Recall:    {rec:.4f}")
-    print(f"F1-Score:  {f1:.4f}")
-    print("Confusion Matrix:")
-    print(cm)
+    report_str = "--- Regression Metrics ---\n"
+    report_str += f"R-squared (R2): {r2:.4f}\n"
+    report_str += "\n--- Classification Metrics (MMI > 5) ---\n"
+    report_str += f"Precision: {prec:.4f}\n"
+    report_str += f"Recall:    {rec:.4f}\n"
+    report_str += f"F1-Score:  {f1:.4f}\n"
+    report_str += "Confusion Matrix:\n"
+    report_str += str(cm) + "\n"
+
+    print(report_str)
+
+    output_dir = "output/evaluations/swift_v3"
+    os.makedirs(output_dir, exist_ok=True)
+    with open(os.path.join(output_dir, "report.txt"), "w") as f:
+        f.write(report_str)
+    print(f"\nEvaluation report saved to {output_dir}/report.txt")
     
 if __name__ == "__main__":
     evaluate_model()
