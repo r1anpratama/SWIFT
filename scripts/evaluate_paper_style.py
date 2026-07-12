@@ -288,17 +288,17 @@ def add_mmi_top_axis(ax):
 
 def plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_path):
     fig, ax = plt.subplots(figsize=(8, 8))
+    ax.grid(False) # Disable default grid
     
     lims = [-3.5, 1.5]
-        
     grid_edges = np.concatenate([[lims[0]], pga_thresholds_log, [lims[1]]])
     
     # Background colors
     COLOR_CORRECT = '#ffffff'
     COLOR_UNDERPREDICT = '#ffd5c2'
-    COLOR_OVERPREDICT = '#588b8b'
+    COLOR_OVERPREDICT = '#dcebe9' # Soft premium teal-blue
     
-    # Draw MMI grid background
+    # Draw MMI grid background (solid colors without cell borders)
     for i in range(len(grid_edges) - 1):
         for j in range(len(grid_edges) - 1):
             x_min, x_max = grid_edges[i], grid_edges[i + 1]
@@ -311,22 +311,30 @@ def plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_path):
                 color = COLOR_UNDERPREDICT
             else:
                 color = COLOR_OVERPREDICT
-                alpha_val = 0.5
+                alpha_val = 0.6
                 
             rect = patches.Rectangle(
                 (x_min, y_min), x_max - x_min, y_max - y_min,
-                linewidth=0.5, edgecolor='gray', linestyle='dotted',
+                linewidth=0, edgecolor='none',
                 facecolor=color, alpha=alpha_val, zorder=0,
             )
             ax.add_patch(rect)
             
+    # Draw clean dashed grid lines matching MMI intensities exactly
+    for edge in pga_thresholds_log:
+        ax.axvline(edge, color='#b0b0b0', linestyle='--', linewidth=0.7, zorder=1)
+        ax.axhline(edge, color='#b0b0b0', linestyle='--', linewidth=0.7, zorder=1)
+
+    # Position MMI labels cleanly at the center of each intensity band
     for i in range(len(grid_edges) - 1):
         x_center = (grid_edges[i] + grid_edges[i + 1]) / 2.0
-        ax.text(x_center, lims[1], mmi_labels[i], va='bottom', ha='center', fontsize=10, color='black', alpha=0.8)
-        ax.text(lims[1], x_center, mmi_labels[i], va='center', ha='left', fontsize=10, color='black', alpha=0.8)
+        # Top Labels
+        ax.text(x_center, lims[1] + 0.02, mmi_labels[i], va='bottom', ha='center', fontsize=9, fontweight='semibold', color='#2c3e50', alpha=0.9)
+        # Right Labels
+        ax.text(lims[1] + 0.02, x_center, mmi_labels[i], va='center', ha='left', fontsize=9, fontweight='semibold', color='#2c3e50', alpha=0.9)
 
     # Calculate density counts for dots
-    R = 0.25
+    R = 0.15
     dist_sq = (y_true[:, np.newaxis] - y_true[np.newaxis, :])**2 + (y_pred[:, np.newaxis] - y_pred[np.newaxis, :])**2
     z = np.sum(dist_sq <= R**2, axis=1)
     norm = mcolors.Normalize(vmin=1, vmax=z.max() if z.max() > 0 else 1)
@@ -339,10 +347,11 @@ def plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_path):
     # Scatter plot
     sc = ax.scatter(
         y_true_sorted, y_pred_sorted, c=z_sorted, cmap='turbo', norm=norm,
-        s=15, alpha=0.6, zorder=2, edgecolors='none'
+        s=12, alpha=0.6, zorder=2, edgecolors='none'
     )
     
-    ax.plot(lims, lims, color='black', linestyle='-', linewidth=1.5, zorder=3)
+    # 1:1 Reference Line
+    ax.plot(lims, lims, color='black', linestyle='-', linewidth=1.2, zorder=3)
     
     ax.set_title(f"True vs Predicted PGA (Mask {mask_sec}s)", fontsize=14, pad=18)
     ax.set_xlabel("True PGA [$log_{10}(m/s^2)$]", fontsize=12)
@@ -355,13 +364,14 @@ def plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_path):
     rmse = np.sqrt(np.mean((y_true - y_pred)**2))
     mae = np.mean(np.abs(y_true - y_pred))
     
+    # Premium rounded transparent text box for metrics
     ax.text(
-        0.04, 0.93, f'$R^2$ = {r2:.4f}\nRMSE = {rmse:.4f}\nMAE = {mae:.4f}',
+        0.04, 0.96, f'$R^2$ = {r2:.4f}\nRMSE = {rmse:.4f}\nMAE = {mae:.4f}',
         transform=ax.transAxes, ha='left', va='top', fontsize=10,
-        bbox=dict(boxstyle='round', facecolor='white', alpha=0.92, edgecolor='0.35'), zorder=5,
+        bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.85, edgecolor='#d0d0d0'), zorder=5,
     )
     
-    fig.colorbar(sc, ax=ax, label='number of neighboring points')
+    fig.colorbar(sc, ax=ax, label='number of neighboring points', pad=0.08)
     fig.savefig(
         os.path.join(output_path, f"scatter_true_vs_predict_{int(mask_sec)}s.png"),
         dpi=300,
@@ -541,8 +551,8 @@ def evaluate_paper_style():
             os.path.join(output_dir, f"{int(mask_sec)}sec_confusion_matrix_table.csv"), index=False
         )
         
-        # Plot single scatter plot for key masks (e.g. 7s, 13s, 30s)
-        if mask_sec in [7.0, 13.0, 30.0]:
+        # Plot single scatter plot for key masks (3s, 5s, 7s, 10s, 13s, 30s)
+        if mask_sec in [3.0, 5.0, 7.0, 10.0, 13.0, 30.0]:
             plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_dir)
             
     # Finalize Curves
