@@ -18,8 +18,9 @@ def evaluate_model():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Evaluating on device: {device}")
     
-    # Data
-    p1_train, p1_val, p2_train, p2_val, test_loader = get_dataloaders(
+    # Data - get_dataloaders returns: (train, val, test, p2_train, p2_val)
+    # test_loader = Indonesia 2023 data (held-out test set)
+    _, _, test_loader, _, _ = get_dataloaders(
         hdf5_path=config["data"]["hdf5_path"],
         batch_size=config["training"]["batch_size"],
         num_workers=config["training"]["num_workers"]
