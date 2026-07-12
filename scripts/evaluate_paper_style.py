@@ -289,11 +289,7 @@ def add_mmi_top_axis(ax):
 def plot_scatter_true_vs_predict_single(y_true, y_pred, mask_sec, output_path):
     fig, ax = plt.subplots(figsize=(8, 8))
     
-    lims = [np.floor(min(y_true.min(), y_pred.min())), np.ceil(max(y_true.max(), y_pred.max()))]
-    if lims[0] > -3.5:
-        lims[0] = -3.5
-    if lims[1] < 1.5:
-        lims[1] = 1.5
+    lims = [-3.5, 1.5]
         
     grid_edges = np.concatenate([[lims[0]], pga_thresholds_log, [lims[1]]])
     
