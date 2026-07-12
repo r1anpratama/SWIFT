@@ -17,7 +17,7 @@ def load_config(config_path="configs/swift.yaml"):
 
 def train_epoch(model, dataloader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val):
     model.train()
-    total_loss, total_nll, total_pinn, total_cls = 0, 0, 0, 0
+    total_loss, total_nll, total_pinn, total_mse, total_cls = 0, 0, 0, 0, 0
     
     pbar = tqdm(dataloader, desc="Training", leave=False)
     for batch_idx, (acc, meta, pga, domain) in enumerate(pbar):
@@ -49,17 +49,18 @@ def train_epoch(model, dataloader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_thre
         total_loss += loss.item()
         total_nll += loss_dict["nll_loss"]
         total_pinn += loss_dict["pinn_loss"]
+        total_mse += loss_dict.get("mse_loss", 0.0)
         total_cls += loss_cls.item()
         
-        pbar.set_postfix({"Loss": loss.item(), "NLL": loss_dict["nll_loss"], "CLS": loss_cls.item()})
+        pbar.set_postfix({"Loss": loss.item(), "NLL": loss_dict["nll_loss"], "MSE": loss_dict.get("mse_loss", 0.0)})
         
     num_batches = len(dataloader)
-    return total_loss / num_batches, total_nll / num_batches, total_pinn / num_batches, total_cls / num_batches
+    return total_loss / num_batches, total_nll / num_batches, total_pinn / num_batches, total_mse / num_batches, total_cls / num_batches
 
 @torch.no_grad()
 def validate_epoch(model, dataloader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device):
     model.eval()
-    total_loss, total_nll, total_cls = 0, 0, 0
+    total_loss, total_nll, total_mse, total_cls = 0, 0, 0, 0
     
     # Disable PINN penalty for validation since it requires grads
     original_lambda = mdn_loss_fn.lambda_pinn
@@ -80,11 +81,12 @@ def validate_epoch(model, dataloader, mdn_loss_fn, cls_loss_fn, mmi_threshold, d
                 precision_cls * loss_cls + model.log_sigma_cls)
         total_loss += loss.item()
         total_nll += loss_dict["nll_loss"]
+        total_mse += loss_dict.get("mse_loss", 0.0)
         total_cls += loss_cls.item()
         
     mdn_loss_fn.lambda_pinn = original_lambda
     num_batches = max(1, len(dataloader))
-    return total_loss / num_batches, total_nll / num_batches, total_cls / num_batches
+    return total_loss / num_batches, total_nll / num_batches, total_mse / num_batches, total_cls / num_batches
 
 def freeze_module(module):
     for param in module.parameters():
@@ -158,8 +160,10 @@ def main():
         weight_decay=config["training"]["weight_decay"]
     )
     
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=phase1_epochs)
+    
     best_val_loss_p1 = float("inf")
-    best_p1_path = "output/checkpoints/best_swift_model_phase1.pth"
+    best_p1_path = "output/checkpoints/best_swift_model_phase1_v4.pth"
     epochs_no_improve_p1 = 0
     
     if os.path.exists(best_p1_path):
@@ -167,21 +171,25 @@ def main():
     else:
         for epoch in range(1, phase1_epochs + 1):
             print(f"\n[Phase 1 | Epoch {epoch:03d} / {phase1_epochs:03d}]")
-            tr_loss, tr_nll, tr_pinn, tr_cls = train_epoch(
+            tr_loss, tr_nll, tr_pinn, tr_mse, tr_cls = train_epoch(
                 model, train_loader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val
             )
             
-            val_loss, val_nll, val_cls = validate_epoch(
+            val_loss, val_nll, val_mse, val_cls = validate_epoch(
                 model, val_loader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device
             )
             
-            print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
-            print(f" -> Valid | Loss: {val_loss:.4f}  NLL: {val_nll:.4f}  CLS: {val_cls:.4f}")
+            scheduler.step()
+            
+            print(f"Epoch {epoch}/{phase1_epochs} (Phase 1: CNN+MDN)")
+            print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  MSE: {tr_mse:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
+            print(f" -> Valid | Loss: {val_loss:.4f}  NLL: {val_nll:.4f}  MSE: {val_mse:.4f}  CLS: {val_cls:.4f}")
             
             if mlflow_tracking:
                 mlflow.log_metrics({
-                    "p1_train_loss": tr_loss, "p1_train_nll": tr_nll, "p1_train_pinn": tr_pinn, "p1_train_cls": tr_cls,
-                    "p1_val_loss": val_loss, "p1_val_nll": val_nll, "p1_val_cls": val_cls
+                    "p1_train_loss": tr_loss, "p1_train_nll": tr_nll, "p1_train_mse": tr_mse, "p1_train_pinn": tr_pinn, "p1_train_cls": tr_cls,
+                    "p1_val_loss": val_loss, "p1_val_nll": val_nll, "p1_val_mse": val_mse, "p1_val_cls": val_cls,
+                    "lr": scheduler.get_last_lr()[0]
                 }, step=epoch)
             
             if val_loss < best_val_loss_p1:
@@ -209,7 +217,7 @@ def main():
         print("Warning: Best Phase 1 model not found. Continuing with current weights.")
         
     best_val_loss_p2 = float("inf")
-    best_p2_path = "output/checkpoints/best_swift_model_final.pth"
+    best_p2_path = "output/checkpoints/model_3.pth"
     epochs_no_improve_p2 = 0
     
     for epoch in range(1, phase2_epochs + 1):
@@ -278,21 +286,24 @@ def main():
             ], weight_decay=config["training"]["weight_decay"])
 
         print(f"\n[Phase 2 | Epoch {epoch:03d} / {phase2_epochs:03d}]")
-        tr_loss, tr_nll, tr_pinn, tr_cls = train_epoch(
+        tr_loss, tr_nll, tr_pinn, tr_mse, tr_cls = train_epoch(
             model, p2_train_loader, optimizer, mdn_loss_fn, cls_loss_fn, mmi_threshold, device, clip_val
         )
         
-        val_loss, val_nll, val_cls = validate_epoch(
+        val_loss, val_nll, val_mse, val_cls = validate_epoch(
             model, p2_val_loader, mdn_loss_fn, cls_loss_fn, mmi_threshold, device
         )
         
-        print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
-        print(f" -> Valid | Loss: {val_loss:.4f}  NLL: {val_nll:.4f}  CLS: {val_cls:.4f}")
+        # scheduler.step(val_loss) # Optional: if using ReduceLROnPlateau
+        
+        print(f"Epoch {epoch}/{phase2_epochs} (Phase 2: Transformer)")
+        print(f" -> Train | Loss: {tr_loss:.4f}  NLL: {tr_nll:.4f}  MSE: {tr_mse:.4f}  PINN: {tr_pinn:.4f}  CLS: {tr_cls:.4f}")
+        print(f" -> Valid | Loss: {val_loss:.4f}  NLL: {val_nll:.4f}  MSE: {val_mse:.4f}  CLS: {val_cls:.4f}")
         
         if mlflow_tracking:
             mlflow.log_metrics({
-                "p2_train_loss": tr_loss, "p2_train_nll": tr_nll, "p2_train_pinn": tr_pinn, "p2_train_cls": tr_cls,
-                "p2_val_loss": val_loss, "p2_val_nll": val_nll, "p2_val_cls": val_cls
+                "p2_train_loss": tr_loss, "p2_train_nll": tr_nll, "p2_train_mse": tr_mse, "p2_train_pinn": tr_pinn, "p2_train_cls": tr_cls,
+                "p2_val_loss": val_loss, "p2_val_nll": val_nll, "p2_val_mse": val_mse, "p2_val_cls": val_cls
             }, step=epoch + phase1_epochs) # Continue step numbering
         
         if val_loss < best_val_loss_p2:

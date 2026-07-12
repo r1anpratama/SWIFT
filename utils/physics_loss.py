@@ -3,7 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class MDNPhysicsInformedLoss(nn.Module):
-    def __init__(self, num_components=3, lambda_underpred=2.0, lambda_pinn=0.5):
+    def __init__(self, num_components=3, lambda_underpred=2.0, lambda_pinn=0.5, lambda_mse=1.0):
         """
         MDN (Mixture Density Network) Physics-Informed Loss.
         Outputs a mixture of Laplace distributions for robust probabilistic PGA prediction.
@@ -12,6 +12,7 @@ class MDNPhysicsInformedLoss(nn.Module):
         self.num_components = num_components
         self.lambda_underpred = lambda_underpred
         self.lambda_pinn = lambda_pinn
+        self.lambda_mse = lambda_mse
 
     def forward(self, pi_logits, mu, log_b, target, meta_input=None):
         """
@@ -79,12 +80,16 @@ class MDNPhysicsInformedLoss(nn.Module):
             
             pinn_loss = torch.mean(penalty_mag + penalty_epdis + penalty_vs30) * self.lambda_pinn
 
-        total_loss = nll_loss + underpred_loss + pinn_loss
+        # 4. Direct MSE Constraint on Expected Mean
+        mse_loss = F.mse_loss(expected_mu, target_squeeze) * self.lambda_mse
+
+        total_loss = nll_loss + underpred_loss + pinn_loss + mse_loss
         
         return total_loss, {
             "nll_loss": nll_loss.item(),
             "underpred_loss": underpred_loss.item(),
-            "pinn_loss": pinn_loss.item() if isinstance(pinn_loss, torch.Tensor) else pinn_loss
+            "pinn_loss": pinn_loss.item() if isinstance(pinn_loss, torch.Tensor) else pinn_loss,
+            "mse_loss": mse_loss.item()
         }
 
 

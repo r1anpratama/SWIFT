@@ -14,8 +14,9 @@ class EEWDataset(Dataset):
         is_training: bool = False,
         max_stations: int = 50,
         sampling_rate: int = 100,
-        meta_dim: int = 14,
-        synthetic_sparse: bool = False
+        meta_dim: int = 15,
+        synthetic_sparse: bool = False,
+        mask_sec: Optional[float] = None
     ):
         self.hdf5_path = hdf5_path
         self.event_keys = event_keys
@@ -25,6 +26,7 @@ class EEWDataset(Dataset):
         self.sampling_rate = sampling_rate
         self.meta_dim = meta_dim
         self.synthetic_sparse = synthetic_sparse or is_training
+        self.mask_sec = mask_sec
 
         # Load event metadata for fast lookup (magnitude, depth, lat, lon)
         try:
@@ -66,6 +68,30 @@ class EEWDataset(Dataset):
             vs30 = ed["Vs30"][indices].astype(np.float32)
             coords = ed["station_location"][indices].astype(np.float32) # [lat, lon, elev]
             
+            p_picks = ed["p_picks"][indices].astype(np.float32) if "p_picks" in ed else np.zeros(take_n, dtype=np.float32)
+
+            # --- Dynamic Time-Masking & Blinding ---
+            current_mask_sec = self.mask_sec
+            if self.is_training and self.mask_sec is None:
+                # Random mask between 3.0s and 15.0s during training
+                current_mask_sec = np.random.uniform(3.0, 15.0)
+                
+            blind_mask = np.zeros(take_n, dtype=bool)
+            if current_mask_sec is not None:
+                first_p_pick = np.min(p_picks)
+                cutoff_index = int(first_p_pick + (current_mask_sec * self.sampling_rate))
+                
+                if cutoff_index < acc.shape[1]:
+                    acc[:, cutoff_index:, :] = 0.0
+                    vel[:, cutoff_index:, :] = 0.0
+                    dis[:, cutoff_index:, :] = 0.0
+                    
+                blind_mask = p_picks > cutoff_index
+                acc[blind_mask, :, :] = 0.0
+                vel[blind_mask, :, :] = 0.0
+                dis[blind_mask, :, :] = 0.0
+            # ---------------------------------------
+            
             # Feature engineering (Dynamic Extraction of EEW parameters)
             dt = 1.0 / self.sampling_rate
             
@@ -85,6 +111,11 @@ class EEWDataset(Dataset):
             sum_dis_sq = np.sum(dis_mag ** 2, axis=1)
             sum_vel_sq = np.sum(vel_mag ** 2, axis=1)
             Tp = 2 * np.pi * np.sqrt(sum_dis_sq / (sum_vel_sq + 1e-8))
+            
+            # lowfreq_acc (Acceleration Predominant Period)
+            acc_mag = np.linalg.norm(acc, axis=2)
+            sum_acc_sq = np.sum(acc_mag ** 2, axis=1)
+            lowfreq_acc = 2 * np.pi * np.sqrt(sum_vel_sq / (sum_acc_sq + 1e-8))
 
             Pd_log = np.log10(Pd + 1e-8)
             CVAV_log = np.log10(CVAV + 1e-8)
@@ -106,11 +137,15 @@ class EEWDataset(Dataset):
             vs30_log = np.log10(vs30 + 1e-8)
             epdis_log = np.log10(epdis + 1e-8)
             
+            # Calculate SNR BEFORE normalization
+            noise_var = np.var(acc[:, :100, :], axis=(1,2)) + 1e-8
+            signal_var = np.var(acc, axis=(1,2)) + 1e-8
+            snr_db = 10 * np.log10(signal_var / noise_var).astype(np.float32)
+            
             # Per-station waveform normalization
             max_amp = np.max(np.abs(acc), axis=(1, 2), keepdims=True) + 1e-10
             
             # Arias Intensity from ORIGINAL acceleration
-            acc_mag = np.linalg.norm(acc, axis=2)
             AI = (np.pi / (2 * 980.665)) * np.sum(acc_mag ** 2, axis=1) * dt
             AI_log = np.log10(AI + 1e-10)
             
@@ -121,21 +156,22 @@ class EEWDataset(Dataset):
             R_rup = np.sqrt(epdis**2 + depth**2)
             gmpe_pred = (0.4 * (Mw - 6.0) - 1.3 * np.log10(np.sqrt(R_rup**2 + 5.0**2)) + 0.3 * np.log10(vs30 + 1e-8) / np.log10(760.0) + 2.0).astype(np.float32)
             
-            # Build metadata matrix (14 features):
-            # [lat, lon, elev, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred]
-            # Wait, that's 13 features? 
-            # lat(1) + lon(1) + elev(1) = 3 (coords)
-            # 3 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 = 13
-            # Oh, the implementation plan says 14 features but listed 14 items? Let's check:
-            # lat, lon, elev, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
-            # I didn't calculate snr_db. Let's just calculate SNR approx or pad with zeros for the 14th feature.
-            # Signal to noise: assume noise is variance of first 1 sec
-            noise_var = np.var(acc[:, :100, :], axis=(1,2)) + 1e-8
-            signal_var = np.var(acc, axis=(1,2)) + 1e-8
-            snr_db = 10 * np.log10(signal_var / noise_var).astype(np.float32)
+            # Blind metadata for stations whose P-wave hasn't arrived
+            if current_mask_sec is not None:
+                # Features that shouldn't be known if station is blind:
+                # Pd_log, CVAV_log, Tp, lowfreq_acc, log_max_amp, AI_log, snr_db
+                Pd_log[blind_mask] = 0.0
+                CVAV_log[blind_mask] = 0.0
+                Tp[blind_mask] = 0.0
+                lowfreq_acc[blind_mask] = 0.0
+                log_max_amp[blind_mask] = 0.0
+                AI_log[blind_mask] = 0.0
+                snr_db[blind_mask] = 0.0
             
+            # Build metadata matrix (15 features):
+            # [lat, lon, elev, vs30_log, Pd_log, CVAV_log, Tp, lowfreq_acc, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db]
             meta = np.column_stack([
-                coords, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
+                coords, vs30_log, Pd_log, CVAV_log, Tp, lowfreq_acc, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
             ])
             
             # Slice to requested meta_dim
@@ -237,7 +273,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=True,
         synthetic_sparse=True,
-        meta_dim=14
+        meta_dim=15
     )
     
     val_dataset = EEWDataset(
@@ -246,7 +282,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=False,
         synthetic_sparse=False,
-        meta_dim=14
+        meta_dim=15
     )
     
     test_dataset = EEWDataset(
@@ -255,7 +291,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=False,
         synthetic_sparse=False, # True sparsity for test set
-        meta_dim=14
+        meta_dim=15
     )
     
     p2_train_dataset = EEWDataset(
@@ -264,7 +300,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=True,
         synthetic_sparse=False, # Phase 2 uses actual sparsity
-        meta_dim=14
+        meta_dim=15
     )
     
     p2_val_dataset = EEWDataset(
@@ -273,7 +309,7 @@ def get_dataloaders(hdf5_path, batch_size=32, num_workers=4):
         domain_map=domain_map,
         is_training=False,
         synthetic_sparse=False,
-        meta_dim=14
+        meta_dim=15
     )
     
     train_loader = DataLoader(

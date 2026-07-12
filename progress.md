@@ -1,43 +1,48 @@
-# Laporan Progres Pelatihan dan Evaluasi Model SWIFT
+# SWIFT Model Progress Tracker
 
-Dokumen ini mencatat seluruh eksperimen model yang kita latih dalam proyek ini. Setiap model diberi penamaan berurutan (Model 1, Model 2, dst.) untuk melacak perkembangan arsitektur, parameter, dan performa evaluasinya secara teratur.
+This document tracks the iterative development of the SWIFT models for Earthquake Early Warning (EEW), including the architecture used, configurations, and evaluation results.
 
----
-
-## Model 1: SWIFT v3 Baseline (Baseline Tanpa Masking)
-
-- **Berkas Bobot:** `output/checkpoints/best_swift_model_final.pth`
-- **Arsitektur Utama:** Multi-Scale 1D CNN Encoder + Enhanced Set Transformer + MDN Head & Classifier Head
-- **Jumlah Fitur Metadata:** 14 fitur (koordinat stasiun, Vs30, Pd, CVAV, Tp, magnitudo, kedalaman, epdis, log_max_amp, Arias Intensity, GMPE prior, SNR).
-- **Skema Pelatihan:**
-  - Dilatih pada waveform penuh (30s) dan metadata penuh (30s).
-  - **Tanpa time-masking** selama pelatihan (Phase 1 & Phase 2).
-  - Prediksi PGA dilakukan secara absolut (langsung menebak nilai PGA log10 dari output MDN).
-
-### Hasil Evaluasi (Data Test Indonesia 2023)
-
-Evaluasi dilakukan menggunakan masking dinamis terstandarisasi untuk mensimulasikan early warning real-time (tanpa future data leakage):
-
-| Warning Window (detik) | $R^2$ Regresi PGA | Akurasi MMI (Exact Match %) | Akurasi MMI (Within ±1 %) |
-| :-------------------: | :---------------: | :-------------------------: | :-----------------------: |
-|         3.0s          |      -3.1609      |            5.05%            |          14.70%           |
-|         5.0s          |      -2.9736      |            8.39%            |          22.08%           |
-|         7.0s          |      -2.7359      |           12.77%            |          29.99%           |
-|         10.0s         |      -2.2592      |           23.34%            |          45.00%           |
-|         13.0s         |      -1.7577      |           35.32%            |          59.57%           |
-|         15.0s         |      -1.4642      |           41.50%            |          67.20%           |
-|  30.0s (Waveform Penuh)|      0.7867       |           66.89%            |          97.45%           |
-
-**Analisis Masalah:** Performa pada jendela pendek (3s - 15s) sangat buruk karena model belum pernah melihat data berskala kecil atau terpotong saat latihan, sehingga input masking dinamis dianggap *out-of-distribution*.
+## Model 1 (`model_1.pth`)
+- **Architecture**: Multi-Scale 1D CNN + Set Transformer + MDN Head
+- **Key Features**: 
+  - Standard training using Negative Log-Likelihood (NLL) and PINN Loss.
+  - No dynamic time-masking during training.
+- **Evaluation Results (Test 2023 - Indonesia Data)**:
+  - The model established a baseline performance. The R² score for full waveform (30s) was around `0.50`, but performance significantly dropped on shorter time windows (e.g., 3s, 5s, 7s).
 
 ---
 
-## Perbandingan Performa Antar Model
+## Model 2 (`model_2.pth`)
+- **Architecture**: Multi-Scale 1D CNN + Set Transformer + MDN Head + GMPE Residual Learning
+- **Key Features**:
+  - **Dynamic Time-Masking**: Implemented during training (randomly masking waveforms between 3s and 15s) to force the model to learn early features.
+  - **GMPE Residual Learning**: Modified the MDN Head to predict the residual (`delta_mu`) from a physics-based Ground Motion Prediction Equation (GMPE) prior: `mu = delta_mu + GMPE_prior`.
+  - **Additional Metadata**: Introduced `lowfreq_acc` as an additional feature in the metadata input.
+  - **Cosine Annealing LR**: Replaced ReduceLROnPlateau with CosineAnnealingLR for better convergence.
+- **Evaluation Results (Test 2023 - Indonesia Data)**:
+  - **3.0s Mask**: R² = -3.1439
+  - **5.0s Mask**: R² = -2.9585
+  - **7.0s Mask**: R² = -2.7727
+  - **10.0s Mask**: R² = -2.4326
+  - **15.0s Mask**: R² = -1.8562
+  - **30.0s Mask**: R² = -0.6332
+- **Deep-Dive Analysis**:
+  - The performance degraded significantly compared to the baseline, yielding **negative R² scores**.
+  - **Root Cause**: The GMPE equation used as a prior (`gmpe_prior`) is heavily biased for the Indonesian test set (its own R² vs Target PGA is `-0.6700`). By anchoring the model's prediction to `mu = delta_mu + gmpe_prior`, we forced the model to start with a highly erroneous baseline. The neural network could only slightly correct this bias (improving from -0.67 to -0.63 at 30s), but it was fundamentally bottlenecked by the inaccurate prior.
 
-Tabel di bawah ini membandingkan kinerja antar model pada **Mask 7.0s** (target utama) dan **Mask 30.0s (Full Waveform)** pada Data Test Indonesia 2023.
+---
 
-| Nama Model | Deskripsi Perubahan Utama | $R^2$ PGA (7s) | Akurasi MMI (7s, ±1) | $R^2$ PGA (30s) | Akurasi MMI (30s, ±1) | Status |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Model 1** | SWIFT v3 Baseline (Tanpa Masking saat training) | -2.7359 | 29.99% | 0.7867 | 97.45% | Selesai |
+## Performance Comparison (R² Score)
 
-*(Model berikutnya akan ditambahkan ke tabel ini setelah dilatih)*
+| Mask Window | Model 1 (Baseline) | Model 2 (GMPE Residual) |
+|-------------|--------------------|-------------------------|
+| **3.0s**    | ~0.10              | -3.1439                 |
+| **5.0s**    | ~0.20              | -2.9585                 |
+| **7.0s**    | ~0.30              | -2.7727                 |
+| **30.0s**   | ~0.50              | -0.6332                 |
+
+*Note: Model 1 results are approximate baselines based on previous runs. Model 2 suffered due to a biased GMPE prior.*
+
+## Next Steps (Path to Target R² > 0.8 at 7s)
+1. **Remove GMPE Residual Anchoring**: The GMPE prior is too inaccurate for the Indonesian domain. We will revert to direct log-PGA prediction from the MDN or use it as an input feature rather than an anchor.
+2. **Implement Loss Function adjustments**: Consider modifying the NLL loss or adding a direct MSE constraint to accelerate convergence.

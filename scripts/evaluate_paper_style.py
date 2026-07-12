@@ -113,6 +113,11 @@ class EEWEvalDataset(Dataset):
             sum_vel_sq = np.sum(vel_mag ** 2, axis=1)
             Tp = 2 * np.pi * np.sqrt(sum_dis_sq / (sum_vel_sq + 1e-8))
 
+            # lowfreq_acc (Acceleration Predominant Period)
+            acc_mag_unnorm = np.linalg.norm(acc, axis=2)
+            sum_acc_sq = np.sum(acc_mag_unnorm ** 2, axis=1)
+            lowfreq_acc = 2 * np.pi * np.sqrt(sum_vel_sq / (sum_acc_sq + 1e-8))
+
             Pd_log = np.log10(Pd + 1e-8)
             CVAV_log = np.log10(CVAV + 1e-8)
             
@@ -130,12 +135,16 @@ class EEWEvalDataset(Dataset):
             vs30_log = np.log10(vs30 + 1e-8)
             epdis_log = np.log10(epdis + 1e-8)
             
+            # Calculate SNR before normalization
+            noise_var = np.var(acc[:, :100, :], axis=(1,2)) + 1e-8
+            signal_var = np.var(acc, axis=(1,2)) + 1e-8
+            snr_db = 10 * np.log10(signal_var / noise_var).astype(np.float32)
+
             # Normalisasi waveform & Max amplitude dari masked waveform
             max_amp = np.max(np.abs(acc), axis=(1, 2), keepdims=True) + 1e-10
             
             # Arias Intensity dari masked acceleration
-            acc_mag = np.linalg.norm(acc, axis=2)
-            AI = (np.pi / (2 * 980.665)) * np.sum(acc_mag ** 2, axis=1) * dt
+            AI = (np.pi / (2 * 980.665)) * np.sum(acc_mag_unnorm ** 2, axis=1) * dt
             AI_log = np.log10(AI + 1e-10)
             
             acc = acc / max_amp
@@ -144,12 +153,8 @@ class EEWEvalDataset(Dataset):
             R_rup = np.sqrt(epdis**2 + depth**2)
             gmpe_pred = (0.4 * (Mw - 6.0) - 1.3 * np.log10(np.sqrt(R_rup**2 + 5.0**2)) + 0.3 * np.log10(vs30 + 1e-8) / np.log10(760.0) + 2.0).astype(np.float32)
             
-            noise_var = np.var(acc[:, :100, :], axis=(1,2)) + 1e-8
-            signal_var = np.var(acc, axis=(1,2)) + 1e-8
-            snr_db = 10 * np.log10(signal_var / noise_var).astype(np.float32)
-            
             meta = np.column_stack([
-                coords, vs30_log, Pd_log, CVAV_log, Tp, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
+                coords, vs30_log, Pd_log, CVAV_log, Tp, lowfreq_acc, event_mag, event_depth, epdis_log, log_max_amp, AI_log, gmpe_pred, snr_db
             ])
             
             if self.meta_dim < meta.shape[1]:
@@ -416,7 +421,7 @@ def evaluate_paper_style():
         num_mix_components=config["model"]["num_mix_components"]
     ).to(device)
     
-    checkpoint_path = "output/checkpoints/best_swift_model_final.pth"
+    checkpoint_path = "output/checkpoints/model_2.pth"
     if os.path.exists(checkpoint_path):
         model.load_state_dict(torch.load(checkpoint_path, map_location=device))
         print(f"Loaded checkpoint: {checkpoint_path}")
@@ -470,9 +475,12 @@ def evaluate_paper_style():
             'preds': np.concatenate(all_preds),
             'targets': np.concatenate(all_targets)
         }
-        print(f"  -> Evaluated {len(results_by_mask[mask_sec]['targets'])} station-event pairs.")
+        
+        from sklearn.metrics import r2_score
+        r2 = r2_score(results_by_mask[mask_sec]['targets'], results_by_mask[mask_sec]['preds'])
+        print(f"  -> Evaluated {len(results_by_mask[mask_sec]['targets'])} station-event pairs. R2 Score: {r2:.4f}")
 
-    output_dir = "output/evaluations/swift_v3"
+    output_dir = "output/evaluations/model_2"
     os.makedirs(output_dir, exist_ok=True)
     
     # 1. Generate Confusion Matrix Analysis

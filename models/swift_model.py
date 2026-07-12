@@ -8,7 +8,7 @@ class SWIFT(nn.Module):
         self, 
         in_channels=3, 
         cnn_out_dim=128, 
-        meta_dim=10, 
+        meta_dim=15, 
         meta_emb_dim=64,
         d_model=256, 
         num_heads=8, 
@@ -42,11 +42,16 @@ class SWIFT(nn.Module):
         )
         
         # --- Heads ---
-        # 1. MDN Regression Head (Probabilistic PGA)
-        # Outputs: mixture weights (pi), means (mu), and log-scales (log_b)
-        self.mdn_pi = nn.Linear(d_model, num_mix_components)
-        self.mdn_mu = nn.Linear(d_model, num_mix_components)
-        self.mdn_log_b = nn.Linear(d_model, num_mix_components)
+        # 1. Deep MDN Regression Head (Probabilistic PGA)
+        # 2-layer MLP to learn non-linear mapping before outputting MDN parameters
+        self.mdn_mlp = nn.Sequential(
+            nn.Linear(d_model, d_model // 2),
+            nn.SiLU(),
+            nn.Dropout(0.1)
+        )
+        self.mdn_pi = nn.Linear(d_model // 2, num_mix_components)
+        self.mdn_mu = nn.Linear(d_model // 2, num_mix_components)  # This outputs delta (residual)
+        self.mdn_log_b = nn.Linear(d_model // 2, num_mix_components)
         
         # 2. Classification Head (MMI > 5)
         self.classifier = nn.Linear(d_model, 1)
@@ -59,7 +64,7 @@ class SWIFT(nn.Module):
         """
         Args:
             acc: (B, S, C, L) 3-component acceleration
-            meta: (B, S, meta_dim) 10-dimensional metadata
+            meta: (B, S, meta_dim) 15-dimensional metadata
             mask: (B, S) boolean mask where False means padding station
         Returns:
             pi_logits: (B, S, K)
@@ -72,6 +77,7 @@ class SWIFT(nn.Module):
         
         # 2. Encode Metadata
         meta_feat = self.meta_encoder(meta) # (B, S, meta_emb_dim)
+        # GMPE prior is still in the meta feature (index 13), but we don't extract it as a rigid anchor anymore.
         
         # 3. Concatenate and Project
         combined = torch.cat([cnn_feat, meta_feat], dim=-1)
@@ -93,9 +99,13 @@ class SWIFT(nn.Module):
         out = self.transformer(x, mask=attn_mask, spatial_bias=spatial_bias)
         
         # 5. Output Heads
-        pi_logits = self.mdn_pi(out)
-        mu = self.mdn_mu(out)
-        log_b = self.mdn_log_b(out)
+        # Pass through MDN MLP
+        mdn_feat = self.mdn_mlp(out)
+        
+        pi_logits = self.mdn_pi(mdn_feat)
+        # Directly predict mu (unshackled from GMPE prior bias)
+        mu = self.mdn_mu(mdn_feat)
+        log_b = self.mdn_log_b(mdn_feat)
         
         cls_logits = self.classifier(out).squeeze(-1) # (B, S)
         

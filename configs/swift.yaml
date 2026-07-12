@@ -1,7 +1,7 @@
 model:
   in_channels: 3
   cnn_out_dim: 128
-  meta_dim: 14
+  meta_dim: 15
   meta_emb_dim: 64
   d_model: 256
   num_heads: 8

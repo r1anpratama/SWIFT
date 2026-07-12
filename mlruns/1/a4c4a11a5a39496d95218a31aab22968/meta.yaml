@@ -1,0 +1,15 @@
+artifact_uri: file:///E:/Thesis/experiment/swift_v2/mlruns/1/a4c4a11a5a39496d95218a31aab22968/artifacts
+end_time: null
+entry_point_name: ''
+experiment_id: '1'
+lifecycle_stage: active
+run_id: a4c4a11a5a39496d95218a31aab22968
+run_name: enchanting-fly-784
+run_uuid: a4c4a11a5a39496d95218a31aab22968
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1783843293180
+status: 1
+tags: []
+user_id: user

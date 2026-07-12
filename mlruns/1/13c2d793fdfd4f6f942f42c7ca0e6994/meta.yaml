@@ -1,0 +1,15 @@
+artifact_uri: file:///E:/Thesis/experiment/swift_v2/mlruns/1/13c2d793fdfd4f6f942f42c7ca0e6994/artifacts
+end_time: 1783833645076
+entry_point_name: ''
+experiment_id: '1'
+lifecycle_stage: active
+run_id: 13c2d793fdfd4f6f942f42c7ca0e6994
+run_name: caring-bee-241
+run_uuid: 13c2d793fdfd4f6f942f42c7ca0e6994
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1783826644633
+status: 3
+tags: []
+user_id: user

@@ -14,7 +14,7 @@
 
 **SWIFT** is a state-of-the-art **Earthquake Early Warning (EEW)** deep learning model engineered to accurately predict the **Peak Ground Acceleration (PGA)** and shaking intensity of incoming earthquakes in real-time. 
 
-Designed specifically to overcome extreme domain shifts and spatial network sparsity, SWIFT successfully bridges the gap between dense sensor networks (e.g., Taiwan, ~39 stations/event) and sparse sensor architectures (e.g., Indonesia, ~8 stations/event).
+**Repository Description**: This repository contains the PyTorch implementation of the SWIFT model. It bridges the gap between dense sensor networks (e.g., Taiwan) and sparse sensor architectures (e.g., Indonesia) using a hybrid Multi-Scale CNN and Transformer architecture combined with Mixture Density Networks (MDN) and physics-informed domain adaptation (MSE constraints) to overcome extreme domain shifts.
 
 ---
 
