@@ -1,6 +1,6 @@
 # Contributing to SWIFT
 
-Thank you for your interest in contributing to **SWIFT (Seismic Waveform-based Inference for Fast warnings)**.
+Thank you for your interest in contributing to **SWIFT (Seismic Warning Inference via Fast Transformers)**.
 
 ## How to Contribute
 1. Fork or branch from main.

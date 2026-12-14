@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swift-eew"
+version = "1.0.0"
+description = "SWIFT: multi-station Transformer for probabilistic PGA prediction in earthquake early warning"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+dependencies = [
+    "torch>=2.0",
+    "numpy",
+    "pandas",
+    "h5py",
+    "tables",
+    "pyarrow",
+    "scikit-learn",
+    "scipy",
+]
+
+[project.optional-dependencies]
+analysis = ["matplotlib", "xarray", "pygmt"]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["swift_eew"]
+
+[tool.black]
+line-length = 120
+skip-string-normalization = true
+target-version = ["py38"]
+extend-exclude = 'baselines/ttsam/ttsam_(model|dataset)[.]py'
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["swift_eew", "common", "accuracy", "train_ttsam"]
+extend_skip_glob = ["baselines/ttsam/ttsam_*.py"]

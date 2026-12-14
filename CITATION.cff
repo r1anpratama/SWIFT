@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "SWIFT: multi-station ground-motion prediction for earthquake early warning in Indonesia"
+type: software
+license: MIT
+version: "1.0.0"
+authors:
+  - {given-names: Rian, family-names: Pratama}
+  - {given-names: Chung-Han, family-names: Chan}
+  - {given-names: Yu-Heng, family-names: Chen}
+  - {given-names: Yih-Min, family-names: Wu}
+  - {given-names: Ariska, family-names: Rudyanto}
+repository-code: "https://github.com/r1anpratama/SWIFT"
+preferred-citation:
+  type: article
+  title: "SWIFT: A Multi-Station Deep Learning Framework for Ground-Motion Prediction in Earthquake Early Warning Systems for Indonesia"
+  authors:
+    - {given-names: Rian, family-names: Pratama}
+    - {given-names: Chung-Han, family-names: Chan}
+    - {given-names: Yu-Heng, family-names: Chen}
+    - {given-names: Yih-Min, family-names: Wu}
+    - {given-names: Ariska, family-names: Rudyanto}
+  year: 2026
+  status: in-preparation

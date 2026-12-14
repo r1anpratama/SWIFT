@@ -1,78 +1,181 @@
 <div align="center">
-  <img src="assets/swift_logo.png" alt="SWIFT Logo" width="300" style="border-radius: 15px; margin-bottom: 20px; box-shadow: 0 4px 14px 0 rgba(0,0,0,0.39);"/>
 
-  # SWIFT
-  **Seismic Waveform-based Inference for Fast warnings in Taiwan & Indonesia**
+<img src="assets/swift_logo.png" alt="SWIFT logo" width="280">
 
-  [![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
-  [![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-  [![Deep Learning](https://img.shields.io/badge/Deep_Learning-Physics_Informed-000000?style=for-the-badge&logo=keras&logoColor=white)](#)
-  [![Status](https://img.shields.io/badge/Status-Active_Research-brightgreen?style=for-the-badge)](#)
+# SWIFT
+
+**Seismic Warning Inference via Fast Transformers**
+
+Multi-station ground-motion prediction for earthquake early warning in Indonesia
+
+![Python 3.8](https://img.shields.io/badge/Python-3.8-3776AB?logo=python&logoColor=white)
+![PyTorch 2.4](https://img.shields.io/badge/PyTorch-2.4-EE4C2C?logo=pytorch&logoColor=white)
+![License MIT](https://img.shields.io/badge/License-MIT-2563EB)
+
 </div>
+
+SWIFT reads the first 3 to 15 seconds of an earthquake at all triggered stations together and predicts the peak ground
+acceleration (PGA) at each of them, with its uncertainty. This repository contains the code of the paper
+
+> Pratama, R., Chan, C.-H., Chen, Y.-H., Wu, Y.-M., & Rudyanto, A. *SWIFT: A Multi-Station Deep Learning Framework for
+> Ground-Motion Prediction in Earthquake Early Warning Systems for Indonesia* (in preparation).
+
+```mermaid
+flowchart LR
+    W["Accelerograms<br>3 components, 100 Hz"] --> C["CNN<br>one station at a time"]
+    C --> T["Transformer<br>all stations together"]
+    F["Station features<br>location, Vs30,<br>early P-wave parameters"] --> T
+    T --> M["Mixture density network<br>5 Gaussians"]
+    M --> P["log10 PGA per station<br>with uncertainty"]
+```
+
+## Results
+
+Test set: 202 Indonesian earthquakes of 2022, used neither for training nor for validation. Means ± standard deviations over five runs.
+
+| Model | Training data | RMSE, 3 s | RMSE, 13 s | Recall of MMI V+, 13 s |
+|---|---|---|---|---|
+| **SWIFT Transfer** | Taiwan (TSMIP), then Indonesia (BMKG) | **0.328&nbsp;±&nbsp;0.007** | **0.226&nbsp;±&nbsp;0.004** | **0.74&nbsp;±&nbsp;0.04** |
+| SWIFT Indonesia-Only | Indonesia (BMKG) | 0.348&nbsp;±&nbsp;0.012 | 0.230&nbsp;±&nbsp;0.004 | 0.53&nbsp;±&nbsp;0.04 |
+| Adapted TT-SAM (one run) | Indonesia (BMKG) | 0.550 | 0.444 | 0.00 |
+
+RMSE in log10 units of PGA; 3 s and 13 s are the times after the first P-wave arrival. The gain in recall concerns mainly
+records whose shaking has already exceeded the MMI V threshold; for shaking still to come, the two SWIFT configurations
+perform similarly.
+
+## Installation
+
+```bash
+git clone https://github.com/r1anpratama/SWIFT.git
+cd SWIFT
+conda env create -f environment.yml
+conda activate swift
+pytest tests
+```
+
+The environment file pins the versions used for the paper (CUDA 11.8, NVIDIA RTX 3090). To use only the model, run
+`pip install -e .` instead. The tests use synthetic data and need no download.
+
+## Trained models
+
+The checkpoints (43 files, 9.5 GB) will be available at Zenodo (DOI to be added). Place them in `runs/`.
+
+| File | Model |
+|---|---|
+| `transfer_s{0..4}.pt` | SWIFT Transfer, five runs |
+| `indonesia_only_s{0..4}.pt` | SWIFT Indonesia-Only, five runs |
+| `pretrain_100sta.pt`, `pretrain_20sta.pt` | pretrained on TSMIP with at most 100 or 20 stations per event |
+| `transfer20_*`, `*_uniform_*` | ablations of Section 3.4 |
+| `adapted_ttsam.pt` | Adapted TT-SAM |
+
+The figures of the paper show the runs `transfer_s3` and `indonesia_only_s0`.
+
+## Prediction
+
+```python
+from swift_eew.data import load_catalog
+from swift_eew.inference import predict
+from swift_eew.training import load_model
+
+path = 'data/my_events.hdf5'  # layout: see Data
+model = load_model('runs/transfer_s3.pt', device='cuda')
+table = predict({'transfer_s3': model}, path, load_catalog(path).index, horizons=(3.0, 7.0, 13.0), device='cuda')
+table['pga_cm_s2'] = 100 * 10 ** table['mean']
+print(table[['event', 'station', 'horizon', 'mean', 'var', 'pga_cm_s2']])
+```
+
+The table has one row per event, horizon, and triggered station. `mean` and `var` are the mean and variance of
+log10 PGA (m/s²). Use `device='cpu'` without a GPU.
+
+## Data
+
+| Network | Events (training / validation / test) | Access |
+|---|---|---|
+| TSMIP, Taiwan, 1999–2019 | 904 / 226 / 129 (2016) | 2016: [Zenodo](https://doi.org/10.5281/zenodo.18885307) (Chen, 2026); other years: [GDMS](https://gdms.cwa.gov.tw) of the Central Weather Administration |
+| BMKG, Indonesia, 2017–2025 | 1,064 / 267 / 202 (2022) | from BMKG upon reasonable request |
+
+The preprocessing is described in Section 2.1 of the paper and is not part of this repository. The public file of the
+2016 events is sampled at 200 Hz and prepared for TT-SAM, so it must first be converted to the layout below.
+
+<details>
+<summary><b>File layout</b></summary>
 
 <br>
 
-**SWIFT** is a state-of-the-art **Earthquake Early Warning (EEW)** deep learning model engineered to accurately predict the **Peak Ground Acceleration (PGA)** and shaking intensity of incoming earthquakes in real-time. 
+Each HDF5 file holds one group per event, `data/<source>_<EQ_ID>/` (`tsmip_...` for Taiwan), with one row per station:
 
-**Repository Description**: This repository contains the PyTorch implementation of the SWIFT model. It bridges the gap between dense sensor networks (e.g., Taiwan) and sparse sensor architectures (e.g., Indonesia) using a hybrid Multi-Scale CNN and Transformer architecture combined with Mixture Density Networks (MDN) and physics-informed domain adaptation (MSE constraints) to overcome extreme domain shifts.
+| Dataset | Content |
+|---|---|
+| `acc_traces`, `vel_traces`, `dis_traces` | 30 s at 100 Hz, starting 5 s before the first P arrival (m/s², m/s, m) |
+| `pga` | log10 of the peak three-component acceleration (m/s²) |
+| `pga_time`, `p_picks` | time of the PGA and P arrival (samples) |
+| `Vs30` | m/s, 0 if unknown |
+| `station_location` | latitude, longitude, elevation |
+| `station_name` | station code |
 
----
+The pandas table `metadata/event_metadata` holds the event catalog.
 
-## 🚀 Key Innovations
+| File | Content |
+|---|---|
+| `combined_dataset_100hz.hdf5` | all TSMIP and BMKG events |
+| `cianjur_event.hdf5`, `flores_event.hdf5` | Cianjur earthquake of 2022 and Flores earthquake of 2026 |
+| `EEW_2017_2025_Vs30_integral.hdf5` | BMKG records in the TT-SAM layout, only to train Adapted TT-SAM |
 
-| Feature | Description |
-| :--- | :--- |
-| 🌍 **Physics-Informed Deep Learning (PIDL)** | Replaces rigid empirical Ground Motion Prediction Equations (GMPEs) with **Soft-PINN Monotonicity Constraints**. The model uses PyTorch Autograd to intrinsically respect geometric spreading ($\frac{\partial \text{PGA}}{\partial \text{Distance}} < 0$) and magnitude scaling ($\frac{\partial \text{PGA}}{\partial M_w} > 0$). |
-| 📊 **Mixture Density Network (MDN)** | Employs Laplace Mixture Distributions to output probabilistic PGA predictions ($\mu$, $b$, $\pi$), delivering crucial *aleatoric uncertainty* metrics essential for risk-based EEW decision-making. |
-| 🧠 **Enhanced Set Transformer (ISAB)** | Utilizes an **Induced Set Attention Block (ISAB)** locked at $M=16$ points. This information bottleneck prevents overfitting to dense geometries, allowing seamless generalization to sparse networks. Powered by `SwiGLU` activations for superior representation. |
-| 🌊 **Multi-Scale CNN Encoder** | Parallel 1D Convolution branches (Kernels `7`, `15`, `31`) capture both high-frequency localized shaking and low-frequency long-period energies simultaneously. |
-| ⚡ **Dynamic EEW Features** | Calculates traditional EEW parameters like $P_d$ (Peak Displacement), $CVAV$ (Cumulative Absolute Velocity), and $\tau_p$ (Predominant Period) dynamically from the time-windowed waveform matrix. |
+</details>
 
----
+## Reproducing the paper
 
-## 📂 Directory Structure
-
-```text
-SWIFT/
-├── assets/          # Images and branding assets
-├── configs/         # YAML configuration files (Hyperparameters & Thresholds)
-├── data_analysis/   # Jupyter Notebooks and scripts for EDA on HDF5 datasets
-├── models/          # Neural Network architecture components
-│   ├── cnn_extractor.py
-│   ├── transformer.py
-│   └── swift_model.py
-├── output/          # Generated model checkpoints and evaluation logs
-├── utils/           # Core utilities
-│   ├── data_loader.py    # HDF5 Loader with Synthetic Sparsification
-│   └── physics_loss.py   # MDN and PIDL autograd logic
-├── train.py         # Main Training Engine
-└── evaluate.py      # Validation and Metrics Pipeline
-```
-
----
-
-## 💻 Quick Start
-
-### 1. Requirements
-Ensure you have a configured virtual environment (e.g., Conda) with PyTorch and standard scientific libraries installed.
 ```bash
-pip install torch pandas numpy h5py pyyaml scikit-learn
+bash scripts/train_all.sh      # optional: about 5 h for the main pretraining, 30 min per fine-tuning run (RTX 3090)
+bash scripts/run_analysis.sh   # predictions, then every table and figure
 ```
 
-### 2. Training the Model
-Configure the hyperparameters in `configs/swift.yaml`. To initiate the training engine:
-```bash
-python train.py
-```
-*The training engine features an elegant console display tracking Loss, NLL, PINN constraints, and Classification scores.*
+Both need the datasets above; `run_analysis.sh` also needs the checkpoints. The folders are `data/`, `runs/`, and
+`results/`, or those set in `SWIFT_DATA_DIR`, `SWIFT_RUNS_DIR`, and `SWIFT_RESULTS_DIR`. With the published checkpoints,
+the analysis returns the numbers of the paper; retraining does not repeat a run exactly, because GPU operations are
+not deterministic.
 
-### 3. Evaluation
-To calculate regression metrics ($R^2$) and classification metrics (Precision, Recall, F1 for $MMI > 5$) on the validation dataset:
-```bash
-python evaluate.py
-```
+<details>
+<summary><b>Which script makes which figure or table</b></summary>
 
----
+<br>
 
-## 📜 Disclaimer
-*This project is currently developed as part of an advanced research thesis for real-time earthquake prediction across diverse tectonic regimes. It is not intended for operational life-safety deployment without extensive real-world validation.*
+| Script in `analysis/` | Paper |
+|---|---|
+| `data_figures.py` | Figures 1, 2, and 3 |
+| `accuracy.py` | Figures 5 and 6, Tables 1 and S1 |
+| `detection.py` | Figures 7 and 8 |
+| `bootstrap.py` | Table 2 |
+| `ablations.py` | Figures 9 and S1 |
+| `shakemaps.py` | Figures 10 and 11 |
+| `probabilistic.py` | Figures S2 and S3, Tables S2 and S3 |
+| `pretraining_test.py` | Figures S4 and S5 (pretrained model on the TSMIP events of 2016) |
+| `baselines.py` | Table S4 |
+| `station_terms.py` | Table S5 |
+| `feature_perturbation.py` | use of the station features (Section 2.4.2) |
+
+Figure 4, the model architecture, was drawn by hand.
+
+</details>
+
+## Repository layout
+
+| Folder | Content |
+|---|---|
+| `swift_eew/` | the model, data loading, loss, training, and inference |
+| `scripts/` | pretraining, fine-tuning, and prediction from the command line |
+| `analysis/` | figures and tables of the paper |
+| `baselines/ttsam/` | Adapted TT-SAM |
+| `tests/` | unit tests |
+
+## Citation
+
+Please cite the paper; until it is published, cite this repository
+([`CITATION.cff`](CITATION.cff), or "Cite this repository" on GitHub).
+
+## License
+
+MIT ([`LICENSE`](LICENSE)), except `baselines/ttsam/`, which contains code of
+[TT-SAM](https://github.com/JasonChang0320/TT-SAM) and is licensed under GPL-3.0.
+
+This is research code. It has not been tested in an operational warning system.

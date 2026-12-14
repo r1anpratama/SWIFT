@@ -1,2 +1,0 @@
-optimal_forecast_time_sec,target_threshold_m_s2,target_threshold_cm_s2,precision_at_target,recall_at_target,f1_at_target
-30.0,0.8,80.0,0.06382978723404255,1.0,0.12
