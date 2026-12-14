@@ -1,6 +1,6 @@
 """Train Adapted TT-SAM on the BMKG records (Text S2): the TT-SAM pipeline with 100 Hz three-component acceleration.
 
-    python baselines/ttsam/train_ttsam.py --out runs/adapted_ttsam.pt
+    python baselines/ttsam/train_ttsam.py --out models/adapted_ttsam.pt
 
 Settings of the original code, changed only where the data required it: 30 s at 100 Hz (CNN input 5665), at most 25
 stations, 2022 held out, random 80/20 split of the remaining records, Adam (5e-5), 100 epochs, early stopping on the
@@ -8,20 +8,16 @@ validation loss (patience 20). Licensed under GPL-3.0 (LICENSE in this folder).
 """
 
 import argparse
-import os
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader, random_split
+from ttsam_dataset import multiple_station_dataset
+from ttsam_model import CNN, MDN, MLP, PositionEmbedding_Vs30, TransformerEncoder, full_model
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ttsam_dataset import multiple_station_dataset  # noqa: E402
-from ttsam_model import CNN, MDN, MLP, PositionEmbedding_Vs30, TransformerEncoder, full_model  # noqa: E402
-
-from swift_eew import paths  # noqa: E402
+from swift_eew import paths
 
 BMKG_DATASET = paths.DATA_DIR / 'EEW_2017_2025_Vs30_integral.hdf5'  # BMKG records in the TT-SAM file layout
 MAX_STATIONS, BATCH, COMPONENTS = 25, 16, 5

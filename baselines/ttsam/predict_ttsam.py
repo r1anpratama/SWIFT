@@ -1,16 +1,14 @@
 """Predictions of Adapted TT-SAM on the SWIFT input records (triggered stations only), in the table format of
-scripts/predict.py (mean only). TT-SAM takes at most 25 stations, so further stations of an event are not predicted.
+evaluation/predict.py (mean only). TT-SAM takes at most 25 stations, so further stations of an event are not predicted.
 
-    python baselines/ttsam/predict_ttsam.py --checkpoint runs/adapted_ttsam.pt --out results/predictions_ttsam.parquet
-    python baselines/ttsam/predict_ttsam.py --checkpoint runs/adapted_ttsam.pt --data data/flores_event.hdf5 \
-        --out results/predictions_ttsam_flores.parquet
+    python baselines/ttsam/predict_ttsam.py --checkpoint models/adapted_ttsam.pt --out results/predictions/ttsam.parquet
+    python baselines/ttsam/predict_ttsam.py --checkpoint models/adapted_ttsam.pt --data data/flores_event.hdf5 \
+        --out results/predictions/ttsam_flores.parquet
 
 Licensed under GPL-3.0 (LICENSE in this folder).
 """
 
 import argparse
-import os
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -18,11 +16,10 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from swift_eew import paths  # noqa: E402
-from swift_eew.constants import HORIZONS, INDONESIA  # noqa: E402
-from swift_eew.data import EventDataset, collate, load_catalog, split_events  # noqa: E402
-from train_ttsam import MAX_STATIONS, build_model  # noqa: E402
+from swift_eew import paths
+from swift_eew.constants import HORIZONS, INDONESIA
+from swift_eew.data import EventDataset, collate, load_catalog, split_events
+from train_ttsam import MAX_STATIONS, build_model
 
 
 def pad_stations(x, n):
