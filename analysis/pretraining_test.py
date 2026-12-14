@@ -1,5 +1,5 @@
-"""Pretrained model on the held-out TSMIP events of 2016 (Text S1): regression statistics, observed versus predicted
-PGA and detection curves, in the style of Figures 5 and 7.
+"""Pretrained model on the held-out TSMIP events of 2016 (Text S1, Figures S4 and S5): regression statistics, observed
+versus predicted PGA and detection curves, in the style of Figures 5 and 7.
 
     python analysis/pretraining_test.py
 """

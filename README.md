@@ -1,42 +1,47 @@
-<p align="center"><img src="assets/swift_logo.png" alt="SWIFT logo" width="260"></p>
+<div align="center">
 
-# SWIFT: Seismic Warning Inference via Fast Transformers
+<img src="assets/swift_logo.png" alt="SWIFT logo" width="280">
 
-Code for the paper *SWIFT: A Multi-Station Deep Learning Framework for Ground-Motion Prediction in Earthquake Early Warning Systems for Indonesia*
-(Pratama et al., in preparation; DOI to be added).
+# SWIFT
 
-SWIFT predicts the peak ground acceleration (PGA) at every triggered station of a seismic network from the first
-seconds of three-component accelerograms. A 1-D CNN encodes each waveform, a Transformer exchanges information
-between the stations of an event, and a mixture density network returns a five-component Gaussian mixture of
-log10 PGA per station. The paper compares two configurations trained under one recipe on the sparse Indonesian BMKG
-network:
+**Seismic Warning Inference via Fast Transformers**
 
-- **SWIFT Indonesia-Only**: trained from random weights;
-- **SWIFT Transfer**: pretrained on the dense Taiwanese TSMIP network, then fine-tuned.
+Multi-station ground-motion prediction for earthquake early warning in Indonesia
 
-Adapted TT-SAM (Chen et al., 2026) serves as an external baseline.
+![Python 3.8](https://img.shields.io/badge/Python-3.8-3776AB?logo=python&logoColor=white)
+![PyTorch 2.4](https://img.shields.io/badge/PyTorch-2.4-EE4C2C?logo=pytorch&logoColor=white)
+![License MIT](https://img.shields.io/badge/License-MIT-2563EB)
 
-## Repository layout
+</div>
 
+SWIFT reads the first 3 to 15 seconds of an earthquake at all triggered stations together and predicts the peak ground
+acceleration (PGA) at each of them, with its uncertainty. This repository contains the code of the paper
+
+> Pratama, R., Chan, C.-H., Chen, Y.-H., Wu, Y.-M., & Rudyanto, A. *SWIFT: A Multi-Station Deep Learning Framework for
+> Ground-Motion Prediction in Earthquake Early Warning Systems for Indonesia* (in preparation).
+
+```mermaid
+flowchart LR
+    W["Accelerograms<br>3 components, 100 Hz"] --> C["CNN<br>one station at a time"]
+    C --> T["Transformer<br>all stations together"]
+    F["Station features<br>location, Vs30,<br>early P-wave parameters"] --> T
+    T --> M["Mixture density network<br>5 Gaussians"]
+    M --> P["log10 PGA per station<br>with uncertainty"]
 ```
-swift_eew/            Python package
-  constants.py        sampling, horizons, test years, MMI thresholds, input feature columns
-  paths.py            data and output folders (environment variables)
-  data.py             event catalog, splits, oversampling, model input (EventDataset), batching
-  model.py            SWIFT: CNN, station Transformer, mixture density head
-  loss.py             class-weighted mixture likelihood (AutoBalance) and under-prediction hinge
-  training.py         pretraining and fine-tuning loop (StageConfig, Trainer)
-  inference.py        per-record prediction table
-scripts/              command-line entry points
-  pretrain.py         pretraining on TSMIP
-  finetune.py         training on BMKG (from scratch or from a pretrained checkpoint)
-  predict.py          prediction tables of trained runs
-  train_all.sh        every training run of the paper
-  run_analysis.sh     predictions, tables and figures of the paper
-analysis/             one script per part of the paper (see below)
-baselines/ttsam/      Adapted TT-SAM (GPL-3.0, code of TT-SAM)
-tests/                unit tests on synthetic data
-```
+
+## Results
+
+Test set: 202 Indonesian earthquakes of 2022, used neither for training nor for validation. Means ± standard deviations over five runs.
+
+| Model | Training data | RMSE, 3 s | RMSE, 13 s | Recall of MMI V+, 13 s |
+|---|---|---|---|---|
+| **SWIFT Transfer** | Taiwan (TSMIP), then Indonesia (BMKG) | **0.328&nbsp;±&nbsp;0.007** | **0.226&nbsp;±&nbsp;0.004** | **0.74&nbsp;±&nbsp;0.04** |
+| SWIFT Indonesia-Only | Indonesia (BMKG) | 0.348&nbsp;±&nbsp;0.012 | 0.230&nbsp;±&nbsp;0.004 | 0.53&nbsp;±&nbsp;0.04 |
+| Adapted TT-SAM (one run) | Indonesia (BMKG) | 0.550 | 0.444 | 0.00 |
+
+RMSE in log10 units of PGA; 3 s and 13 s are the times after the first P-wave arrival. The gain in recall concerns mainly
+records whose shaking has already exceeded the MMI V threshold; for shaking still to come, the two SWIFT configurations
+perform similarly.
 
 ## Installation
 
@@ -45,101 +50,132 @@ git clone https://github.com/r1anpratama/SWIFT.git
 cd SWIFT
 conda env create -f environment.yml
 conda activate swift
+pytest tests
 ```
 
-The environment file pins the versions used for the paper (Python 3.8, PyTorch 2.4.1, CUDA 11.8); the models were
-trained on one NVIDIA RTX 3090 (24 GB). `pip install -e .` installs only the package (`swift_eew`) and its core
-dependencies.
-
-## Data
-
-The models read HDF5 files with one group per event, `data/<source>_<EQ_ID>/`, holding per-station arrays
-`acc_traces`, `vel_traces`, `dis_traces` (30 s at 100 Hz, starting 5 s before the first P arrival; m/s², m/s, m),
-`pga` (log10 m/s², peak of the three-component vector), `pga_time` and `p_picks` (samples), `Vs30` (m/s, 0 if unknown),
-`station_location` (lat, lon, elevation) and `station_name`, plus a pandas table `metadata/event_metadata`. The
-preprocessing follows Section 2.1 of the paper.
-
-| File | Content | Availability |
-|---|---|---|
-| `combined_dataset_100hz.hdf5` | TSMIP 1999-2019 and BMKG 2017-2025 | TSMIP: see below; BMKG: from BMKG upon reasonable request |
-| `cianjur_event.hdf5` | 2022-11-21 Cianjur earthquake | from BMKG upon reasonable request |
-| `flores_event.hdf5` | 2026-08-14 Flores earthquake | from BMKG upon reasonable request |
-| `EEW_2017_2025_Vs30_integral.hdf5` | BMKG records in the TT-SAM layout (Adapted TT-SAM training only) | from BMKG upon reasonable request |
-
-The TSMIP records are those used by Chen et al. (2026, https://doi.org/10.1029/2025JH001005). The raw records are available from the
-Geophysical Database Management System of the CWA (https://gdms.cwa.gov.tw). A processed subset, the 2016 events, is public as the
-demo dataset of TT-SAM (https://doi.org/10.5281/zenodo.18885307), prepared for the TT-SAM code.
-
-Locations are set with environment variables (defaults in brackets):
-
-| Variable | Content |
-|---|---|
-| `SWIFT_DATA_DIR` [`data/`] | the HDF5 files above |
-| `SWIFT_RUNS_DIR` [`runs/`] | checkpoints and training histories |
-| `SWIFT_RESULTS_DIR` [`results/`] | prediction tables, tables and figures |
+The environment file pins the versions used for the paper (CUDA 11.8, NVIDIA RTX 3090). To use only the model, run
+`pip install -e .` instead. The tests use synthetic data and need no download.
 
 ## Trained models
 
-The checkpoints of all runs of the paper are available at Zenodo ([DOI to be added]). Place them in
-`SWIFT_RUNS_DIR`:
+The checkpoints (43 files, 9.5 GB) will be available at Zenodo (DOI to be added). Place them in `runs/`.
 
 | File | Model |
 |---|---|
-| `pretrain_100sta.pt`, `pretrain_20sta.pt` | TSMIP pretraining with at most 100 or 20 stations per event |
-| `indonesia_only_s{0..4}.pt` | SWIFT Indonesia-Only, five runs |
 | `transfer_s{0..4}.pt` | SWIFT Transfer, five runs |
-| `transfer20_*`, `*_uniform_*`, `*_no_l2sp_*`, `*_no_hinge_*` | ablations of Section 3.4 |
+| `indonesia_only_s{0..4}.pt` | SWIFT Indonesia-Only, five runs |
+| `pretrain_100sta.pt`, `pretrain_20sta.pt` | pretrained on TSMIP with at most 100 or 20 stations per event |
+| `transfer20_*`, `*_uniform_*` | ablations of Section 3.4 |
 | `adapted_ttsam.pt` | Adapted TT-SAM |
-| `*_history.csv` | validation curves of the fine-tuning runs |
 
-Load a model and predict:
+The figures of the paper show the runs `transfer_s3` and `indonesia_only_s0`.
+
+## Prediction
 
 ```python
-from swift_eew.training import load_model
+from swift_eew.data import load_catalog
 from swift_eew.inference import predict
+from swift_eew.training import load_model
 
+path = 'data/my_events.hdf5'  # layout: see Data
 model = load_model('runs/transfer_s3.pt', device='cuda')
-table = predict({'transfer_s3': model}, 'data/flores_event.hdf5', ['20260814'], horizons=(7.0, 13.0))
+table = predict({'transfer_s3': model}, path, load_catalog(path).index, horizons=(3.0, 7.0, 13.0), device='cuda')
+table['pga_cm_s2'] = 100 * 10 ** table['mean']
+print(table[['event', 'station', 'horizon', 'mean', 'var', 'pga_cm_s2']])
 ```
+
+The table has one row per event, horizon, and triggered station. `mean` and `var` are the mean and variance of
+log10 PGA (m/s²). Use `device='cpu'` without a GPU.
+
+## Data
+
+| Network | Events (training / validation / test) | Access |
+|---|---|---|
+| TSMIP, Taiwan, 1999–2019 | 904 / 226 / 129 (2016) | 2016: [Zenodo](https://doi.org/10.5281/zenodo.18885307) (Chen, 2026); other years: [GDMS](https://gdms.cwa.gov.tw) of the Central Weather Administration |
+| BMKG, Indonesia, 2017–2025 | 1,064 / 267 / 202 (2022) | from BMKG upon reasonable request |
+
+The preprocessing is described in Section 2.1 of the paper and is not part of this repository. The public file of the
+2016 events is sampled at 200 Hz and prepared for TT-SAM, so it must first be converted to the layout below.
+
+<details>
+<summary><b>File layout</b></summary>
+
+<br>
+
+Each HDF5 file holds one group per event, `data/<source>_<EQ_ID>/` (`tsmip_...` for Taiwan), with one row per station:
+
+| Dataset | Content |
+|---|---|
+| `acc_traces`, `vel_traces`, `dis_traces` | 30 s at 100 Hz, starting 5 s before the first P arrival (m/s², m/s, m) |
+| `pga` | log10 of the peak three-component acceleration (m/s²) |
+| `pga_time`, `p_picks` | time of the PGA and P arrival (samples) |
+| `Vs30` | m/s, 0 if unknown |
+| `station_location` | latitude, longitude, elevation |
+| `station_name` | station code |
+
+The pandas table `metadata/event_metadata` holds the event catalog.
+
+| File | Content |
+|---|---|
+| `combined_dataset_100hz.hdf5` | all TSMIP and BMKG events |
+| `cianjur_event.hdf5`, `flores_event.hdf5` | Cianjur earthquake of 2022 and Flores earthquake of 2026 |
+| `EEW_2017_2025_Vs30_integral.hdf5` | BMKG records in the TT-SAM layout, only to train Adapted TT-SAM |
+
+</details>
 
 ## Reproducing the paper
 
 ```bash
-bash scripts/train_all.sh      # several hours per pretraining, about 30 min per fine-tuning run (RTX 3090)
-bash scripts/run_analysis.sh   # prediction tables, then every table and figure
+bash scripts/train_all.sh      # optional: about 5 h for the main pretraining, 30 min per fine-tuning run (RTX 3090)
+bash scripts/run_analysis.sh   # predictions, then every table and figure
 ```
 
-| Script | Output (`SWIFT_RESULTS_DIR`) | Paper |
-|---|---|---|
-| `analysis/data_figures.py` | `network_sparsity`, `dataset_maps`, `features_PGJM` | Section 2.1 statistics, Figures 1, 2, 3 |
-| `analysis/feature_perturbation.py` | console | use of the station features (Section 2.4.2) |
-| `analysis/accuracy.py` | `observed_vs_predicted`, `residuals` | Figures 5 and 6, Tables 1 and S1 |
-| `analysis/detection.py` | `detection_curves`, `lead_time` | Figures 7 and 8 |
-| `analysis/probabilistic.py` | `probabilistic`, `mixture_alerts` | Figures S2 and S3, Tables S2 and S3 |
-| `analysis/pretraining_test.py` | `tsmip_observed_vs_predicted`, `tsmip_detection_curves` | pretrained model on the held-out TSMIP events of 2016 (Text S1) |
-| `analysis/baselines.py` | `table_s4_baselines.csv` | Table S4 |
-| `analysis/bootstrap.py` | `table2_detection.csv` | Table 2 |
-| `analysis/ablations.py` | `ablations`, `run_variability` | Figures 9 and S1 (Section 3.4) |
-| `analysis/station_terms.py` | `table_s5_station_terms.csv` | Table S5 |
-| `analysis/shakemaps.py` | `shakemap_cianjur_2022`, `shakemap_flores_2026` | Figures 10 and 11 (PyGMT) |
+Both need the datasets above; `run_analysis.sh` also needs the checkpoints. The folders are `data/`, `runs/`, and
+`results/`, or those set in `SWIFT_DATA_DIR`, `SWIFT_RUNS_DIR`, and `SWIFT_RESULTS_DIR`. With the published checkpoints,
+the analysis returns the numbers of the paper; retraining does not repeat a run exactly, because GPU operations are
+not deterministic.
 
-The figure of the model architecture (Figure 4) was drawn by hand.
+<details>
+<summary><b>Which script makes which figure or table</b></summary>
 
-Retraining reproduces the results statistically, not bit for bit: GPU kernels differ in the order of floating-point
-operations, and early in training such differences grow into different but equally good runs. With the published
-checkpoints, the prediction tables and all analyses are deterministic.
+<br>
 
-## Tests
+| Script in `analysis/` | Paper |
+|---|---|
+| `data_figures.py` | Figures 1, 2, and 3 |
+| `accuracy.py` | Figures 5 and 6, Tables 1 and S1 |
+| `detection.py` | Figures 7 and 8 |
+| `bootstrap.py` | Table 2 |
+| `ablations.py` | Figures 9 and S1 |
+| `shakemaps.py` | Figures 10 and 11 |
+| `probabilistic.py` | Figures S2 and S3, Tables S2 and S3 |
+| `pretraining_test.py` | Figures S4 and S5 (pretrained model on the TSMIP events of 2016) |
+| `baselines.py` | Table S4 |
+| `station_terms.py` | Table S5 |
+| `feature_perturbation.py` | use of the station features (Section 2.4.2) |
 
-```bash
-pytest tests
-```
+Figure 4, the model architecture, was drawn by hand.
 
-## License
+</details>
 
-The code is released under the MIT License (`LICENSE`). The folder `baselines/ttsam` contains code of TT-SAM
-(https://github.com/JasonChang0320/TT-SAM) and is licensed under GPL-3.0 (`baselines/ttsam/LICENSE`).
+## Repository layout
+
+| Folder | Content |
+|---|---|
+| `swift_eew/` | the model, data loading, loss, training, and inference |
+| `scripts/` | pretraining, fine-tuning, and prediction from the command line |
+| `analysis/` | figures and tables of the paper |
+| `baselines/ttsam/` | Adapted TT-SAM |
+| `tests/` | unit tests |
 
 ## Citation
 
-See `CITATION.cff`.
+Please cite the paper; until it is published, cite this repository
+([`CITATION.cff`](CITATION.cff), or "Cite this repository" on GitHub).
+
+## License
+
+MIT ([`LICENSE`](LICENSE)), except `baselines/ttsam/`, which contains code of
+[TT-SAM](https://github.com/JasonChang0320/TT-SAM) and is licensed under GPL-3.0.
+
+This is research code. It has not been tested in an operational warning system.

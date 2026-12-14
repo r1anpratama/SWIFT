@@ -23,7 +23,7 @@ python analysis/data_figures.py          # Section 2.1, Figures 1-3
 python analysis/accuracy.py              # Tables 1 and S1, Figures 5 and 6
 python analysis/detection.py             # Section 3.2, Figures 7 and 8
 python analysis/probabilistic.py         # Section 3.3, Tables S2 and S3, Figures S2 and S3
-python analysis/pretraining_test.py      # Text S1, pretrained model on the TSMIP events of 2016
+python analysis/pretraining_test.py      # Text S1, Figures S4 and S5 (TSMIP events of 2016)
 python analysis/baselines.py             # Table S4
 python analysis/bootstrap.py             # bootstrap confidence intervals, Table 2
 python analysis/ablations.py             # Section 3.4, Figures 9 and S1
