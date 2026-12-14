@@ -1,60 +1,30 @@
-# Data and Analytics
+# Data, checkpoints and outputs are not tracked (see README)
+data/
+runs/
+results/
 *.hdf5
 *.h5
-*.csv
-*.png
-!assets/*.png
-*.pdf
-data_analysis/
-plots/
+*.pt
+*.pth
+*.parquet
+*.pkl
+
+# Credentials and local settings
+.env
+*.env
+!.env.example
 
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
 
-# Virtual Environment
-venv/
-.venv/
-env/
-.env
-
-# Output and Checkpoints
-output/
-checkpoints/
-*.pth
-*.pt
-*.ckpt
-
-# IDEs
-.idea/
+# Editors and OS
 .vscode/
-*.swp
-*.swo
-
-# OS
+.idea/
 .DS_Store
 Thumbs.db
-
-# Logs
-logs/
-*.log
