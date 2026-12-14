@@ -1,6 +1,12 @@
 # models
 
-Put the trained models here. The checkpoints (43 files, 10 GB) will be available at Zenodo (DOI to be added).
+Put the trained models here. They are attached to the [release v1.0.0](https://github.com/r1anpratama/SWIFT/releases/tag/v1.0.0)
+(43 files, 10 GB). Download single files there, or all of them with the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh release download v1.0.0 --dir models
+```
+
 `training/train_all.sh` writes its checkpoints to this folder, too.
 
 | File | Model | Runs |

@@ -14,7 +14,7 @@ Put the datasets here. They are not part of the repository: the files are large,
 | Network | Events (training / validation / test) | Source |
 |---|---|---|
 | TSMIP, Taiwan, 1999–2019 | 904 / 226 / 129 (2016) | 2016: [Zenodo](https://doi.org/10.5281/zenodo.18885307) (Chen, 2026); other years: [GDMS](https://gdms.cwa.gov.tw) of the Central Weather Administration |
-| BMKG, Indonesia, 2017–2025 | 1,064 / 267 / 202 (2022) | from BMKG upon reasonable request |
+| BMKG, Indonesia, 2017–2025 | 1,064 / 267 / 202 (2022) | from [Rian Pratama](https://github.com/r1anpratama) upon reasonable request |
 
 The preprocessing is described in Section 2.1 of the paper and is not part of this repository. The public file of the
 2016 events is sampled at 200 Hz and prepared for TT-SAM, so it must first be converted to the layout below.
