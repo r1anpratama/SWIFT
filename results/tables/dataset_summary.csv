@@ -1,0 +1,3 @@
+network,events,records,stations,years,magnitude range,median magnitude,records within 200 km,records without Vs30,stations without Vs30,records >= MMI V
+TSMIP (Taiwan),1259,51902,925,1999-2019,3.5-7.3,4.18,0.9906747331509383,0,0,0.12964818311433085
+BMKG (Indonesia),1534,15344,394,2017-2025,3.0-7.1,4.5,0.8413060479666319,44,7,0.015967153284671534

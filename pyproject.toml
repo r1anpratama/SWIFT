@@ -21,11 +21,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-analysis = ["matplotlib", "xarray", "pygmt"]
+evaluation = ["matplotlib", "xarray", "pygmt"]
 test = ["pytest"]
 
-[tool.setuptools]
-packages = ["swift_eew"]
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.black]
 line-length = 120

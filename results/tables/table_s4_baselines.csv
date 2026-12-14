@@ -1,0 +1,5 @@
+Model,RMSE 3 s,RMSE 13 s,MMI V+ bias 13 s,MMI V+ AP 13 s,AP still to come 3 s,AP still to come 7 s,AP still to come 13 s,F1 combined rule 13 s
+On-site Pd regression,0.417,0.344,-0.63,0.63,0.53,0.41,0.29,0.68
+Station-feature regression,0.380,0.293,-0.49,0.76,0.65,0.45,0.28,0.68
+SWIFT Indonesia-Only,0.348,0.230,-0.22,0.76,0.63,0.59,0.54,0.73
+SWIFT Transfer,0.328,0.226,-0.09,0.79,0.64,0.65,0.52,0.75

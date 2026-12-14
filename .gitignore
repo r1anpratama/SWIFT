@@ -1,7 +1,10 @@
-# Data, checkpoints and outputs are not tracked (see README)
-data/
-runs/
-results/
+# Large files stay out of git; each folder has a README that says what belongs there
+data/*
+models/*
+results/predictions/
+results/figures/*.pdf
+!data/README.md
+!models/README.md
 *.hdf5
 *.h5
 *.pt
@@ -12,7 +15,6 @@ results/
 # Credentials and local settings
 .env
 *.env
-!.env.example
 
 # Python
 __pycache__/

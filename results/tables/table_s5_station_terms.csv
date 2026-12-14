@@ -1,0 +1,13 @@
+Model,Correction,RMSE 3 s,RMSE 7 s,RMSE 13 s,Recall V+ 13 s,Precision V+ 13 s
+SWIFT Indonesia-Only,None (single runs),0.348 ± 0.012,0.275 ± 0.006,0.230 ± 0.004,0.528 ± 0.036,0.784 ± 0.047
+SWIFT Indonesia-Only,Five-run ensemble,0.337,0.264,0.221,0.500,0.781
+SWIFT Indonesia-Only,Station terms (single runs),0.320 ± 0.009,0.259 ± 0.008,0.216 ± 0.006,0.588 ± 0.052,0.770 ± 0.053
+SWIFT Indonesia-Only,Station terms + ensemble,0.309,0.248,0.208,0.580,0.829
+SWIFT Indonesia-Only,Station terms from validation events only,0.334 ± 0.011,0.269 ± 0.007,0.223 ± 0.007,0.588 ± 0.076,0.760 ± 0.061
+SWIFT Indonesia-Only,Station terms from events before 2022 (single runs),0.336 ± 0.012,0.271 ± 0.006,0.222 ± 0.006,0.632 ± 0.039,0.759 ± 0.049
+SWIFT Transfer,None (single runs),0.328 ± 0.007,0.267 ± 0.003,0.226 ± 0.004,0.736 ± 0.038,0.755 ± 0.020
+SWIFT Transfer,Five-run ensemble,0.322,0.261,0.220,0.720,0.766
+SWIFT Transfer,Station terms (single runs),0.305 ± 0.005,0.250 ± 0.001,0.210 ± 0.005,0.784 ± 0.030,0.734 ± 0.047
+SWIFT Transfer,Station terms + ensemble,0.300,0.245,0.206,0.780,0.736
+SWIFT Transfer,Station terms from validation events only,0.319 ± 0.004,0.258 ± 0.003,0.216 ± 0.004,0.772 ± 0.033,0.732 ± 0.047
+SWIFT Transfer,Station terms from events before 2022 (single runs),0.319 ± 0.005,0.260 ± 0.002,0.216 ± 0.005,0.788 ± 0.018,0.726 ± 0.035

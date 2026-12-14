@@ -43,6 +43,30 @@ RMSE in log10 units of PGA; 3 s and 13 s are the times after the first P-wave ar
 records whose shaking has already exceeded the MMI V threshold; for shaking still to come, the two SWIFT configurations
 perform similarly.
 
+## Repository structure
+
+```text
+SWIFT/
+├── data/            datasets go here                 → data/README.md
+├── src/swift_eew/   the SWIFT model and its library
+├── training/        scripts that train the models
+├── models/          trained models go here           → models/README.md
+├── evaluation/      scripts that test the models
+├── results/         predictions, tables, and figures → results/README.md
+├── baselines/       Adapted TT-SAM, the model used for comparison
+└── tests/           unit tests
+```
+
+The work flows from top to bottom: `data/` → `training/` → `models/` → `evaluation/` → `results/`.
+
+| File in `src/swift_eew/` | Content |
+|---|---|
+| `model.py` | the network: CNN, Transformer, and mixture density network |
+| `data.py` | event catalog, data splits, and model input |
+| `loss.py`, `training.py` | loss function and training loop |
+| `inference.py` | predictions of a trained model |
+| `constants.py`, `paths.py` | fixed settings and folder locations |
+
 ## Installation
 
 ```bash
@@ -56,29 +80,18 @@ pytest tests
 The environment file pins the versions used for the paper (CUDA 11.8, NVIDIA RTX 3090). To use only the model, run
 `pip install -e .` instead. The tests use synthetic data and need no download.
 
-## Trained models
+## Predict your own events
 
-The checkpoints (43 files, 9.5 GB) will be available at Zenodo (DOI to be added). Place them in `runs/`.
-
-| File | Model |
-|---|---|
-| `transfer_s{0..4}.pt` | SWIFT Transfer, five runs |
-| `indonesia_only_s{0..4}.pt` | SWIFT Indonesia-Only, five runs |
-| `pretrain_100sta.pt`, `pretrain_20sta.pt` | pretrained on TSMIP with at most 100 or 20 stations per event |
-| `transfer20_*`, `*_uniform_*` | ablations of Section 3.4 |
-| `adapted_ttsam.pt` | Adapted TT-SAM |
-
-The figures of the paper show the runs `transfer_s3` and `indonesia_only_s0`.
-
-## Prediction
+Put a model in `models/` ([list and download](models/README.md)) and your events in `data/`
+([file layout](data/README.md#file-layout)), then:
 
 ```python
 from swift_eew.data import load_catalog
 from swift_eew.inference import predict
 from swift_eew.training import load_model
 
-path = 'data/my_events.hdf5'  # layout: see Data
-model = load_model('runs/transfer_s3.pt', device='cuda')
+path = 'data/my_events.hdf5'
+model = load_model('models/transfer_s3.pt', device='cuda')
 table = predict({'transfer_s3': model}, path, load_catalog(path).index, horizons=(3.0, 7.0, 13.0), device='cuda')
 table['pga_cm_s2'] = 100 * 10 ** table['mean']
 print(table[['event', 'station', 'horizon', 'mean', 'var', 'pga_cm_s2']])
@@ -87,86 +100,23 @@ print(table[['event', 'station', 'horizon', 'mean', 'var', 'pga_cm_s2']])
 The table has one row per event, horizon, and triggered station. `mean` and `var` are the mean and variance of
 log10 PGA (m/s²). Use `device='cpu'` without a GPU.
 
-## Data
+## Reproduce the paper
 
-| Network | Events (training / validation / test) | Access |
-|---|---|---|
-| TSMIP, Taiwan, 1999–2019 | 904 / 226 / 129 (2016) | 2016: [Zenodo](https://doi.org/10.5281/zenodo.18885307) (Chen, 2026); other years: [GDMS](https://gdms.cwa.gov.tw) of the Central Weather Administration |
-| BMKG, Indonesia, 2017–2025 | 1,064 / 267 / 202 (2022) | from BMKG upon reasonable request |
+1. **Data.** Put the datasets in `data/`. [`data/README.md`](data/README.md) lists the files and where to get them.
+2. **Models.** Download the trained models to `models/`, or train them (about 5 h for the main pretraining and 30 min per
+   fine-tuning run on an RTX 3090):
+   ```bash
+   bash training/train_all.sh
+   ```
+3. **Evaluation.** Compute the predictions, then every table and figure:
+   ```bash
+   bash evaluation/run_all.sh
+   ```
+4. **Results.** [`results/README.md`](results/README.md) shows which file is which table or figure of the paper.
 
-The preprocessing is described in Section 2.1 of the paper and is not part of this repository. The public file of the
-2016 events is sampled at 200 Hz and prepared for TT-SAM, so it must first be converted to the layout below.
-
-<details>
-<summary><b>File layout</b></summary>
-
-<br>
-
-Each HDF5 file holds one group per event, `data/<source>_<EQ_ID>/` (`tsmip_...` for Taiwan), with one row per station:
-
-| Dataset | Content |
-|---|---|
-| `acc_traces`, `vel_traces`, `dis_traces` | 30 s at 100 Hz, starting 5 s before the first P arrival (m/s², m/s, m) |
-| `pga` | log10 of the peak three-component acceleration (m/s²) |
-| `pga_time`, `p_picks` | time of the PGA and P arrival (samples) |
-| `Vs30` | m/s, 0 if unknown |
-| `station_location` | latitude, longitude, elevation |
-| `station_name` | station code |
-
-The pandas table `metadata/event_metadata` holds the event catalog.
-
-| File | Content |
-|---|---|
-| `combined_dataset_100hz.hdf5` | all TSMIP and BMKG events |
-| `cianjur_event.hdf5`, `flores_event.hdf5` | Cianjur earthquake of 2022 and Flores earthquake of 2026 |
-| `EEW_2017_2025_Vs30_integral.hdf5` | BMKG records in the TT-SAM layout, only to train Adapted TT-SAM |
-
-</details>
-
-## Reproducing the paper
-
-```bash
-bash scripts/train_all.sh      # optional: about 5 h for the main pretraining, 30 min per fine-tuning run (RTX 3090)
-bash scripts/run_analysis.sh   # predictions, then every table and figure
-```
-
-Both need the datasets above; `run_analysis.sh` also needs the checkpoints. The folders are `data/`, `runs/`, and
-`results/`, or those set in `SWIFT_DATA_DIR`, `SWIFT_RUNS_DIR`, and `SWIFT_RESULTS_DIR`. With the published checkpoints,
-the analysis returns the numbers of the paper; retraining does not repeat a run exactly, because GPU operations are
-not deterministic.
-
-<details>
-<summary><b>Which script makes which figure or table</b></summary>
-
-<br>
-
-| Script in `analysis/` | Paper |
-|---|---|
-| `data_figures.py` | Figures 1, 2, and 3 |
-| `accuracy.py` | Figures 5 and 6, Tables 1 and S1 |
-| `detection.py` | Figures 7 and 8 |
-| `bootstrap.py` | Table 2 |
-| `ablations.py` | Figures 9 and S1 |
-| `shakemaps.py` | Figures 10 and 11 |
-| `probabilistic.py` | Figures S2 and S3, Tables S2 and S3 |
-| `pretraining_test.py` | Figures S4 and S5 (pretrained model on the TSMIP events of 2016) |
-| `baselines.py` | Table S4 |
-| `station_terms.py` | Table S5 |
-| `feature_perturbation.py` | use of the station features (Section 2.4.2) |
-
-Figure 4, the model architecture, was drawn by hand.
-
-</details>
-
-## Repository layout
-
-| Folder | Content |
-|---|---|
-| `swift_eew/` | the model, data loading, loss, training, and inference |
-| `scripts/` | pretraining, fine-tuning, and prediction from the command line |
-| `analysis/` | figures and tables of the paper |
-| `baselines/ttsam/` | Adapted TT-SAM |
-| `tests/` | unit tests |
+With the published models, the evaluation returns the numbers of the paper. Retraining does not repeat a run exactly,
+because GPU operations are not deterministic. To keep the large folders elsewhere, set `SWIFT_DATA_DIR`,
+`SWIFT_MODELS_DIR`, and `SWIFT_RESULTS_DIR`.
 
 ## Citation
 
