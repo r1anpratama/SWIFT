@@ -82,7 +82,7 @@ The environment file pins the versions used for the paper (CUDA 11.8, NVIDIA RTX
 
 ## Predict your own events
 
-Put a model in `models/` ([list and download](models/README.md)) and your events in `data/`
+Put a trained model in `models/` ([list](models/README.md)) and your events in `data/`
 ([file layout](data/README.md#file-layout)), then:
 
 ```python
@@ -103,8 +103,8 @@ log10 PGA (m/s²). Use `device='cpu'` without a GPU.
 ## Reproduce the paper
 
 1. **Data.** Put the datasets in `data/`. [`data/README.md`](data/README.md) lists the files and where to get them.
-2. **Models.** Download the trained models to `models/`, or train them (about 5 h for the main pretraining and 30 min per
-   fine-tuning run on an RTX 3090):
+2. **Models.** The trained models are not part of this repository. Train them (about 5 h for the main pretraining and
+   30 min per fine-tuning run on an RTX 3090); the checkpoints go to `models/`:
    ```bash
    bash training/train_all.sh
    ```
@@ -114,9 +114,9 @@ log10 PGA (m/s²). Use `device='cpu'` without a GPU.
    ```
 4. **Results.** [`results/README.md`](results/README.md) shows which file is which table or figure of the paper.
 
-With the published models, the evaluation returns the numbers of the paper. Retraining does not repeat a run exactly,
-because GPU operations are not deterministic. To keep the large folders elsewhere, set `SWIFT_DATA_DIR`,
-`SWIFT_MODELS_DIR`, and `SWIFT_RESULTS_DIR`.
+Retraining does not repeat a run exactly, because GPU operations are not deterministic, so expect small differences from
+the numbers of the paper. To keep the large folders elsewhere, set `SWIFT_DATA_DIR`, `SWIFT_MODELS_DIR`, and
+`SWIFT_RESULTS_DIR`.
 
 ## Citation
 
