@@ -1,7 +1,7 @@
-Model,RMSE 3 s,RMSE 13 s,MMI V+ bias 13 s,MMI V+ recall 13 s,AP still to come 7 s,AP still to come 13 s,F1 combined rule 13 s
-Adapted TT-SAM,0.550,0.444,-,0.00,-,-,-
-On-site Pd regression,0.417,0.344,-0.63,0.08,0.41,0.29,0.68
-Station-feature regression,0.380,0.293,-0.49,0.10,0.45,0.28,0.68
-SWIFT Indonesia-Only,0.348 ± 0.012,0.230 ± 0.004,-0.22 ± 0.02,0.53 ± 0.04,0.59 ± 0.04,0.54 ± 0.07,0.73 ± 0.02
-SWIFT Transfer,0.328 ± 0.007,0.226 ± 0.004,-0.09 ± 0.04,0.74 ± 0.04,0.65 ± 0.02,0.52 ± 0.03,0.75 ± 0.01
-SWIFT Transfer - SWIFT Indonesia-Only (95% CI),"-0.020 (-0.039, -0.003)","-0.004 (-0.013, 0.006)",-,"0.21 (0.10, 0.32)",-,"-0.01 (-0.11, 0.08)","0.01 (-0.03, 0.07)"
+Model,Bias,"Recall, mean-based alerts","AP, shaking still to come","F1, combined alerts"
+Adapted TT-SAM,-0.90,0.00,-,-
+On-site Pd regression,-0.63,0.08,0.29,0.68
+Station-feature regression,-0.49,0.10,0.28,0.68
+SWIFT Indonesia-Only,-0.22 ± 0.02,0.53 ± 0.04,0.54 ± 0.07,0.73 ± 0.02
+SWIFT Transfer,-0.09 ± 0.04,0.74 ± 0.04,0.52 ± 0.03,0.75 ± 0.01
+SWIFT Transfer - SWIFT Indonesia-Only (95% CI),"0.13 (0.08, 0.19)","0.21 (0.10, 0.32)","-0.01 (-0.11, 0.08)","0.01 (-0.03, 0.07)"
