@@ -163,23 +163,24 @@ def lead_time(df, shown, horizon=13.0):
     lead_time_figure(rec, shown, horizon)
 
 
+@plt.rc_context({'font.size': 11})  # drawn near print size: about 8 pt at the width of a page
 def lead_time_figure(rec, shown, horizon):
     pos = rec.target >= TH_V
     per = {c: shown[c][shown[c].horizon == horizon].set_index(['event', 'station'])['mean'] for c in shown}
     key = pd.MultiIndex.from_frame(rec[['event', 'station']])
     pred = {c: per[c].reindex(key).values for c in shown}  # NaN: not predicted (Adapted TT-SAM, beyond 25 stations)
-    fig, ax = plt.subplots(1, 3, figsize=(16, 5), gridspec_kw={'width_ratios': [1.25, 1.2, 0.9]})
+    fig, ax = plt.subplots(1, 3, figsize=(9.5, 4.4), gridspec_kw={'width_ratios': [1.1, 0.9, 1.3]})
     hit = pos.values & (pred['transfer'] >= TH_V)
-    ax[0].scatter(rec.hypo_km, rec.lead_s, s=8, c='#94A3B8', alpha=0.35, lw=0, label=f'All records (N={len(rec)})')
+    ax[0].scatter(rec.hypo_km, rec.lead_s, s=6, c='#94A3B8', alpha=0.35, lw=0, label=f'All records (N={len(rec)})')
     ax[0].scatter(
-        rec.hypo_km[hit], rec.lead_s[hit], s=40, c='#DC2626', ec='k', lw=0.6, label='MMI V+, detected by SWIFT Transfer'
+        rec.hypo_km[hit], rec.lead_s[hit], s=26, c='#DC2626', ec='k', lw=0.6, label='MMI V+, detected'
     )
     miss = pos.values & ~hit
-    ax[0].scatter(rec.hypo_km[miss], rec.lead_s[miss], s=40, fc='white', ec='#DC2626', lw=1.2, label='MMI V+, missed')
+    ax[0].scatter(rec.hypo_km[miss], rec.lead_s[miss], s=26, fc='white', ec='#DC2626', lw=1.2, label='MMI V+, missed')
     ax[0].axhline(0, c='k', lw=1)
     ax[0].set(xlabel='Hypocentral distance $R$ (km)', ylabel='Lead time to the recorded PGA (s)')
     ax[0].set_title(f'(a) Lead time at $t_{{\\rm warn}}$ = {horizon:g} s', loc='left')
-    ax[0].legend(fontsize=8, loc='upper left')
+    ax[0].legend(fontsize=9.5, loc='upper left')
     n_pos, n_ahead = int(pos.sum()), int((pos & (rec.lead_s > 0)).sum())
     cats = [
         ('Alert before PGA', rec.lead_s.values > 0, n_ahead),
@@ -199,7 +200,7 @@ def lead_time_figure(rec, shown, horizon):
             label=LABELS[c],
         )
         for bar, n, (_, _, tot) in zip(bars, counts, cats):
-            ax[1].text(bar.get_x() + 0.1, bar.get_height() + 1, f'{n}/{tot}', ha='center', fontsize=7, rotation=90)
+            ax[1].text(bar.get_x() + 0.1, bar.get_height() + 1, f'{n}/{tot}', ha='center', fontsize=9, rotation=90)
         fixed = rec.lead_s.values[det & (rec.lead_s.values > 0)]
         first = first_alerts(shown[c], horizon).lead_s
         for dx, lead, filled in ((-0.19, fixed, True), (0.19, first[first > 0].values, False)):
@@ -209,29 +210,30 @@ def lead_time_figure(rec, shown, horizon):
                 fc=COLORS[c] if filled else 'white',
                 ec='k' if filled else COLORS[c],
                 lw=0.5 if filled else 1.1,
-                s=26,
+                s=18,
             )
             if len(lead):
                 ax[2].plot([k + dx - 0.14, k + dx + 0.14], [np.median(lead)] * 2, c='k', lw=2)
         if not len(fixed) and not (first > 0).any():
-            ax[2].text(k, 1, 'no alerts', ha='center', fontsize=9, color='#475569')
+            ax[2].text(k, 1, 'no alerts', ha='center', fontsize=9.5, color='#475569')
     ax[1].set_xticks(range(3))
-    ax[1].set_xticklabels([c[0] for c in cats])
+    ax[1].set_xticklabels(['Before\nPGA', 'After\nPGA', 'All'])
     ax[1].set(ylabel='MMI V+ records (%)', ylim=(0, 115))
-    ax[1].set_title('(b) MMI V+ detection by alert time', loc='left')
-    ax[1].legend(fontsize=7.5, loc='upper left')
+    ax[1].set_title('(b) MMI V+ detection', loc='left')
     ax[2].set_xticks(range(len(shown)))
     ax[2].set_xlim(-0.5, len(shown) - 0.5)  # keep an empty first column inside the panel
-    ax[2].set_xticklabels([LABELS[c].replace(' ', '\n', 1) for c in shown])
+    ax[2].set_xticklabels([LABELS[c].replace(' ', '\n', 1).replace('Indonesia-', 'Indonesia-\n') for c in shown], fontsize=10)
     ax[2].set_ylabel('Lead time of warned MMI V+ records (s)')
-    ax[2].set_title('(c) Delivered lead time (median: bar)', loc='left')
+    ax[2].set_ylim(top=ax[2].get_ylim()[1] * 1.2)  # room for the legend above the points
+    ax[2].set_title('(c) Delivered lead time', loc='left')
     kinds = [
         plt.Line2D([], [], ls='', marker='o', mfc='#94A3B8', mec='k', label=f'Alert at {horizon:g} s'),
         plt.Line2D([], [], ls='', marker='o', mfc='white', mec='#64748B', label=f'First alert, 3–{horizon:g} s'),
     ]
-    ax[2].legend(handles=kinds, fontsize=8, loc='upper left')
+    ax[2].legend(handles=kinds, fontsize=9.5, loc='upper left')
     for a in ax:
         a.grid(alpha=0.3, ls=':')
+    fig.legend(*ax[1].get_legend_handles_labels(), loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.07))
     fig.tight_layout()
     save_figure(fig, 'lead_time')
 
