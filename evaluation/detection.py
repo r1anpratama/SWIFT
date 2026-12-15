@@ -9,6 +9,7 @@ has already reached the threshold are 'already exceeded', the other positives ar
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import to_rgb
 
 from accuracy import MMI_EDGES, MMI_NAMES
 from common import (
@@ -160,80 +161,91 @@ def lead_time(df, shown, horizon=13.0):
     tt = shown[TTSAM]
     tt = tt[(tt.horizon == horizon) & (tt.target >= TH_V)]
     print(f'Adapted TT-SAM warns {int(((tt["mean"] >= TH_V) & (tt.lead_s > 0)).sum())} MMI V+ records at {horizon:g} s')
-    lead_time_figure(rec, shown, horizon)
+    lead_time_figure(df[df.config.isin(MAIN)], horizon)
 
 
 @plt.rc_context({'font.size': 11})  # drawn near print size: about 8 pt at the width of a page
-def lead_time_figure(rec, shown, horizon):
-    pos = rec.target >= TH_V
-    per = {c: shown[c][shown[c].horizon == horizon].set_index(['event', 'station'])['mean'] for c in shown}
-    key = pd.MultiIndex.from_frame(rec[['event', 'station']])
-    pred = {c: per[c].reindex(key).values for c in shown}  # NaN: not predicted (Adapted TT-SAM, beyond 25 stations)
-    fig, ax = plt.subplots(1, 3, figsize=(9.5, 4.4), gridspec_kw={'width_ratios': [1.1, 0.9, 1.3]})
-    hit = pos.values & (pred['transfer'] >= TH_V)
-    ax[0].scatter(rec.hypo_km, rec.lead_s, s=6, c='#94A3B8', alpha=0.35, lw=0, label=f'All records (N={len(rec)})')
-    ax[0].scatter(
-        rec.hypo_km[hit], rec.lead_s[hit], s=26, c='#DC2626', ec='k', lw=0.6, label='MMI V+, detected'
+def lead_time_figure(df, horizon):
+    """Figure 8: when the PGA of the MMI V+ records arrives, and how many earlier alerts warn (all five runs)."""
+    hs = sorted(h for h in df.horizon.unique() if h <= horizon)
+    rec = df[(df.horizon == horizon) & (df.target >= TH_V)].drop_duplicates(['event', 'station'])
+    t_pga = rec.lead_s.values + horizon  # time of the PGA after the first P pick of the network
+    n_late = int((t_pga > horizon).sum())
+    fig, ax = plt.subplots(1, 3, figsize=(10, 4.3), gridspec_kw={'width_ratios': [1.15, 1.0, 1.0]})
+    # (a) time of the PGA relative to the alert horizons
+    a = ax[0]
+    a.axvspan(horizon, 40, color='#E2E8F0', zorder=0)
+    for h in hs:
+        a.axvline(h, c='#475569', ls='--', lw=0.9, zorder=1)
+        a.text(h, 1.01, f'{h:g}', transform=a.get_xaxis_transform(), ha='center', va='bottom', fontsize=9, color='#475569')
+    a.scatter(t_pga, rec.hypo_km, s=30, c='#DC2626', ec='k', lw=0.5, zorder=3)
+    a.text(26.5, 0.04, f'PGA after {horizon:g} s:\n{n_late} records', transform=a.get_xaxis_transform(), ha='center',
+           fontsize=9.5)
+    a.text(6.5, 190, f'PGA before\n{horizon:g} s:\n{len(rec) - n_late} records', ha='center', va='center', fontsize=9.5,
+           bbox=dict(fc='white', ec='none', pad=1.5))
+    a.set(xlim=(0, 40), ylim=(0, rec.hypo_km.max() * 1.12), xlabel='Time of the PGA after the first P wave (s)',
+          ylabel='Hypocentral distance $R$ (km)')
+    a.set_title('(a) When the PGA arrives', loc='left', pad=18)
+    # (b) records warned before their PGA: alert at the horizon versus the first alert, by horizon; five-run means
+    b = ax[1]
+    for k, c in enumerate(MAIN):
+        rows = []
+        for run, g in df[df.config == c].groupby('run'):
+            x = g[(g.horizon == horizon) & (g.target >= TH_V)]
+            first = first_alerts(g, horizon)
+            first = first[first.lead_s > 0]
+            rows.append([((x['mean'] >= TH_V) & (x.lead_s > 0)).sum()] + [(first.horizon == h).sum() for h in hs])
+        n = np.array(rows, dtype=float)
+        m, total = n.mean(0), n[:, 1:].sum(1)
+        b.bar(k - 0.19, m[0], 0.34, color=COLORS[c], ec='k', lw=0.5, hatch='///', alpha=0.55, zorder=2)
+        b.text(k - 0.19, m[0] + 1, f'{m[0]:.0f} ± {n[:, 0].std(ddof=1):.0f}', ha='center', fontsize=9.5)
+        bottom = 0.0
+        for j, h in enumerate(hs):
+            shade = 1 - (1 - np.array(to_rgb(COLORS[c]))) * (1.0, 0.78, 0.58, 0.42, 0.28)[j]  # lighter for later horizons
+            b.bar(k + 0.19, m[1 + j], 0.34, bottom=bottom, color=shade, ec='k', lw=0.5, zorder=2)
+            if m[1 + j] >= 2.5:
+                b.text(k + 0.19, bottom + m[1 + j] / 2, f'{h:g} s', ha='center', va='center', fontsize=8.5,
+                       color='white' if j < 2 else 'k', zorder=3)
+            bottom += m[1 + j]
+        b.text(k + 0.19, bottom + 1, f'{total.mean():.0f} ± {total.std(ddof=1):.0f}', ha='center', fontsize=9.5)
+    b.axhline(n_late, c='k', ls='--', lw=0.9, zorder=1)
+    b.axhline(len(rec), c='k', ls=':', lw=0.9, zorder=1)
+    b.set_xticks(range(len(MAIN)))
+    b.set_xticklabels([LABELS[c].replace('SWIFT ', 'SWIFT\n') for c in MAIN])
+    b.set(ylim=(0, 56), xlim=(-0.6, 1.6), ylabel=f'MMI V+ records (of {len(rec)})')
+    b.set_title('(b) Warned before the PGA', loc='left', pad=18)
+    # (c) records warned at least t seconds before their PGA by alerts at the first and the last horizon; five-run means
+    d = ax[2]
+    t = np.arange(0, 22.01, 0.05)
+    for c in MAIN:
+        for h, ls in ((horizon, '--'), (hs[0], '-')):
+            x = df[(df.config == c) & (df.horizon == h) & (df.target >= TH_V)]
+            leads = [g.lead_s[(g['mean'] >= TH_V) & (g.lead_s > 0)].values for _, g in x.groupby('run')]
+            d.step(t, np.mean([[(lead >= max(v, 1e-9)).sum() for v in t] for lead in leads], axis=0), where='post',
+                   c=COLORS[c], ls=ls, lw=2)
+    d.set_yticks(range(0, 21, 5))
+    d.set(xlim=(0, 22), ylim=(0, 22), xlabel='Lead time t (s)', ylabel='Records warned at least t s before PGA')
+    d.set_title('(c) Lead time of warned records', loc='left', pad=18)
+    d.legend(
+        handles=[
+            plt.Line2D([], [], c='#475569', ls='-', lw=2, label=f'Alert at {hs[0]:g} s'),
+            plt.Line2D([], [], c='#475569', ls='--', lw=2, label=f'Alert at {horizon:g} s'),
+        ]
+        + [plt.Line2D([], [], c=COLORS[c], lw=2, label=LABELS[c]) for c in MAIN],
+        loc='upper right',
+        fontsize=8.5,
     )
-    miss = pos.values & ~hit
-    ax[0].scatter(rec.hypo_km[miss], rec.lead_s[miss], s=26, fc='white', ec='#DC2626', lw=1.2, label='MMI V+, missed')
-    ax[0].axhline(0, c='k', lw=1)
-    ax[0].set(xlabel='Hypocentral distance $R$ (km)', ylabel='Lead time to the recorded PGA (s)')
-    ax[0].set_title(f'(a) Lead time at $t_{{\\rm warn}}$ = {horizon:g} s', loc='left')
-    ax[0].legend(fontsize=9.5, loc='upper left')
-    n_pos, n_ahead = int(pos.sum()), int((pos & (rec.lead_s > 0)).sum())
-    cats = [
-        ('Alert before PGA', rec.lead_s.values > 0, n_ahead),
-        ('Alert after PGA', rec.lead_s.values <= 0, n_pos - n_ahead),
-        ('All MMI V+', True, n_pos),
-    ]
-    for k, c in enumerate(shown):
-        det = pos.values & (pred[c] >= TH_V)
-        counts = [int((det & sel).sum()) for _, sel, _ in cats]
-        bars = ax[1].bar(
-            np.arange(3) + (k - 1) * 0.2,
-            [100 * n / tot for n, (_, _, tot) in zip(counts, cats)],
-            0.2,
-            color=COLORS[c],
-            ec='k',
-            lw=0.5,
-            label=LABELS[c],
-        )
-        for bar, n, (_, _, tot) in zip(bars, counts, cats):
-            ax[1].text(bar.get_x() + 0.1, bar.get_height() + 1, f'{n}/{tot}', ha='center', fontsize=9, rotation=90)
-        fixed = rec.lead_s.values[det & (rec.lead_s.values > 0)]
-        first = first_alerts(shown[c], horizon).lead_s
-        for dx, lead, filled in ((-0.19, fixed, True), (0.19, first[first > 0].values, False)):
-            ax[2].scatter(
-                np.full(len(lead), k + dx) + np.linspace(-0.08, 0.08, max(len(lead), 1))[: len(lead)],
-                lead,
-                fc=COLORS[c] if filled else 'white',
-                ec='k' if filled else COLORS[c],
-                lw=0.5 if filled else 1.1,
-                s=18,
-            )
-            if len(lead):
-                ax[2].plot([k + dx - 0.14, k + dx + 0.14], [np.median(lead)] * 2, c='k', lw=2)
-        if not len(fixed) and not (first > 0).any():
-            ax[2].text(k, 1, 'no alerts', ha='center', fontsize=9.5, color='#475569')
-    ax[1].set_xticks(range(3))
-    ax[1].set_xticklabels(['Before\nPGA', 'After\nPGA', 'All'])
-    ax[1].set(ylabel='MMI V+ records (%)', ylim=(0, 115))
-    ax[1].set_title('(b) MMI V+ detection', loc='left')
-    ax[2].set_xticks(range(len(shown)))
-    ax[2].set_xlim(-0.5, len(shown) - 0.5)  # keep an empty first column inside the panel
-    ax[2].set_xticklabels([LABELS[c].replace(' ', '\n', 1).replace('Indonesia-', 'Indonesia-\n') for c in shown], fontsize=10)
-    ax[2].set_ylabel('Lead time of warned MMI V+ records (s)')
-    ax[2].set_ylim(top=ax[2].get_ylim()[1] * 1.2)  # room for the legend above the points
-    ax[2].set_title('(c) Delivered lead time', loc='left')
+    for x in ax:
+        x.grid(alpha=0.3, ls=':')
     kinds = [
-        plt.Line2D([], [], ls='', marker='o', mfc='#94A3B8', mec='k', label=f'Alert at {horizon:g} s'),
-        plt.Line2D([], [], ls='', marker='o', mfc='white', mec='#64748B', label=f'First alert, 3–{horizon:g} s'),
+        plt.Rectangle((0, 0), 1, 1, fc='#CBD5E1', ec='k', lw=0.5, hatch='///', label=f'Alert at {horizon:g} s'),
+        plt.Rectangle((0, 0), 1, 1, fc='#64748B', ec='k', lw=0.5,
+                      label=f'First alert at {hs[0]:g}–{horizon:g} s (shaded by horizon)'),
+        plt.Line2D([], [], c='#475569', ls='--', lw=0.9, label='Alert horizons (a)'),
+        plt.Line2D([], [], c='k', ls='--', lw=0.9, label=f'Records with PGA after {horizon:g} s (b)'),
+        plt.Line2D([], [], c='k', ls=':', lw=0.9, label='All MMI V+ records (b)'),
     ]
-    ax[2].legend(handles=kinds, fontsize=9.5, loc='upper left')
-    for a in ax:
-        a.grid(alpha=0.3, ls=':')
-    fig.legend(*ax[1].get_legend_handles_labels(), loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.07))
+    fig.legend(handles=kinds, loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.11), fontsize=9.5)
     fig.tight_layout()
     save_figure(fig, 'lead_time')
 
