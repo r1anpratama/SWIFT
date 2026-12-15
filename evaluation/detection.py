@@ -28,6 +28,7 @@ from common import (
     test_predictions,
     welch_p,
 )
+from swift_eew.constants import MMI_PGA
 
 
 def run_scores(x):
@@ -73,35 +74,41 @@ def detection_tables(df):
 
 
 def detection_curves_figure(shown, horizon=13.0, stem='detection_curves'):
-    """Precision, recall and F1-score of mean-based alerts versus the PGA threshold."""
+    """(a) Precision, (b) recall and (c) F1-score of mean-based alerts versus the PGA threshold, with the MMI on top."""
     thresholds = np.linspace(np.log10(0.025), np.log10(1.4), 100)
     edges_cm = 100 * 10**MMI_EDGES
-    fig, axes = plt.subplots(1, 3, figsize=(21, 6.2))
-    for c, x in shown.items():
-        x = x[x.horizon == horizon]
-        scores = np.array(
-            [[detection(x['mean'] > t, x.target > t)[k] for k in ('precision', 'recall')] for t in thresholds]
-        )
-        p, r = scores.T
-        f1 = np.where(p + r > 0, 2 * p * r / np.maximum(p + r, 1e-12), 0.0)
-        for ax, y in zip(axes, (p, r, f1)):
-            ax.plot(100 * 10**thresholds, y, color=COLORS[c], lw=2.2, label=LABELS[c])
-    for ax, title in zip(axes, ('Precision', 'Recall', 'F1-score')):
-        lo, hi = 100 * 10 ** thresholds[[0, -1]]
-        ax.set(title=title, xlabel='PGA threshold (cm/s$^2$)', ylabel=title, ylim=(-0.02, 1.05), xlim=(lo, hi))
-        ax.grid(ls='--', alpha=0.45)
+    lo, hi = 100 * 10 ** thresholds[[0, -1]]
+    with plt.rc_context({'font.size': 11}):  # drawn near print size: about 8 pt at the width of a page
+        fig, axes = plt.subplots(1, 3, figsize=(10, 3.7), sharey=True)
+        for c, x in shown.items():
+            x = x[x.horizon == horizon]
+            scores = np.array(
+                [[detection(x['mean'] > t, x.target > t)[k] for k in ('precision', 'recall')] for t in thresholds]
+            )
+            p, r = scores.T
+            f1 = np.where(p + r > 0, 2 * p * r / np.maximum(p + r, 1e-12), 0.0)
+            for ax, y in zip(axes, (p, r, f1)):
+                ax.plot(100 * 10**thresholds, y, color=COLORS[c], lw=1.8, label=LABELS[c])
         inside = edges_cm[(edges_cm > lo) & (edges_cm < hi)]
-        for e in inside:
-            ax.axvline(e, color='#94A3B8', ls=':', lw=0.9)
-        top = ax.twiny()
-        top.set_xlim(lo, hi)
         bounds = np.r_[lo, inside, hi]
         first = int(np.searchsorted(edges_cm, lo))
-        top.set_xticks((bounds[:-1] + bounds[1:]) / 2)
-        top.set_xticklabels(MMI_NAMES[first : first + len(bounds) - 1], fontweight='bold')
-        top.tick_params(length=0)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.04))
-    save_figure(fig, stem)
+        wide = np.diff(bounds) > 0.05 * (hi - lo)  # no label for a class too narrow to read (MMI II here)
+        for ax, letter, name in zip(axes, 'abc', ('Precision', 'Recall', 'F1-score')):
+            ax.set(xlabel='PGA threshold (cm/s$^2$)', ylim=(-0.02, 1.05), xlim=(lo, hi))
+            ax.grid(axis='y', ls='--', alpha=0.45)
+            for v in 100 * np.array(list(MMI_PGA.values())):  # MMI IV+, V+ and VI+ thresholds
+                ax.axvline(v, color='#475569', ls=':', lw=1.2)
+            top = ax.twiny()
+            top.set_xlim(lo, hi)
+            top.set_xticks(((bounds[:-1] + bounds[1:]) / 2)[wide])
+            top.set_xticklabels(np.array(MMI_NAMES[first : first + len(bounds) - 1])[wide], fontweight='bold')
+            top.tick_params(length=0)
+            top.set_xlabel('MMI')
+            top.set_title(f'({letter}) {name}', loc='left')
+        axes[0].set_ylabel('Score')
+        fig.legend(*axes[0].get_legend_handles_labels(), loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.07))
+        fig.tight_layout()
+        save_figure(fig, stem)
 
 
 def lead_time(df, shown, horizon=13.0):
