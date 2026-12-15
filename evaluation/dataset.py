@@ -149,7 +149,7 @@ def nn_median_km(lat, lon):
 
 
 def network_sparsity_figure(rec):
-    """(a) recording stations per event and (b) median nearest-neighbour distance between them, per network."""
+    """(a) recording stations per event and (b) median nearest-neighbor distance between them, per network."""
     per_event = (
         rec.groupby(['domain', 'event'])
         .apply(lambda g: pd.Series({'n': len(g), 'nn': nn_median_km(g.lat.values, g.lon.values)}))
@@ -163,7 +163,7 @@ def network_sparsity_figure(rec):
             ax[1],
             'nn',
             np.logspace(np.log10(0.5), np.log10(300), 30),
-            'Median nearest-neighbour distance between recording stations (km)',
+            'Median nearest-neighbor distance between recording stations (km)',
         ),
     ):
         v = {d: per_event[per_event.domain == d][col].dropna() for d in NETWORKS}
@@ -174,7 +174,7 @@ def network_sparsity_figure(rec):
                 bins=bins,
                 color=NETWORK_COLORS[d],
                 alpha=0.55,
-                label=f'{NETWORKS[d]}: median {np.median(x):.{0 if col == "n" else 1}f}',
+                label=f'{NETWORKS[d]}: median {np.median(x):.{0 if col == "n" else 1}f}{"" if col == "n" else " km"}',
             )
             a.axvline(np.median(x), color=NETWORK_COLORS[d], ls='--', lw=1.5)
             out.append(
@@ -189,9 +189,10 @@ def network_sparsity_figure(rec):
                     'ks_p': ks.pvalue,
                 }
             )
-        a.set(xscale='log', xlabel=label, ylabel='Number of events')
+        a.set(xscale='log', xlabel=label, ylabel='Number of events', ylim=(0, a.get_ylim()[1] * 1.15))  # room for the legend
         a.set_title(f'({"ab"[col == "nn"]}) KS D = {ks.statistic:.2f}', loc='left', fontsize=10)
-        a.legend(fontsize=8, loc='upper right')
+        h, lab = a.get_legend_handles_labels()
+        a.legend(h[::-1], lab[::-1], fontsize=8, loc='upper right')  # BMKG first, as in the text
         a.grid(alpha=0.3, ls=':')
     ax[0].axvline(100, color='k', ls=':', lw=1)
     fig.tight_layout()
