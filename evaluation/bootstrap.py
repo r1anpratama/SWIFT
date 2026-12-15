@@ -40,6 +40,7 @@ def metrics(x, q_combined):
         pos = x.target >= th
         out[f'{name} recall'] = detection(x['mean'] >= th, pos)['recall'] if pos.any() else np.nan
     pos = x.target >= TH_V
+    out['MMI V+ bias'] = (x['mean'] - x.target)[pos].mean() if pos.any() else np.nan
     to_come = pos & (x.log_peak < TH_V)
     keep = ~(pos & ~to_come)
     out['MMI V+ AP'] = average_precision_score(pos, x.p) if pos.any() else np.nan
@@ -91,93 +92,56 @@ def hierarchical_bootstrap(test, q_combined, seed=0):
 
 
 def detection_table(boot):
-    """Table 2: MMI V+ detection compared with the single-station baselines."""
+    """Table 2: MMI V+ detection at 13 s compared with the single-station baselines."""
     df = test_predictions(with_ttsam=True)
     base = pd.read_csv(paths.TABLES_DIR / 'baselines_by_horizon.csv').set_index(['model', 'horizon'])
     alerts = pd.read_csv(paths.TABLES_DIR / 'validation_alerts_by_run.csv')
-    f2, f3 = '{:.2f}'.format, '{:.3f}'.format
-    tt = df[df.config == TTSAM]
-    tt_rmse = tt.groupby('horizon').apply(rmse)
-    t13 = tt[tt.horizon == 13.0]
-    rows = [
-        [
-            LABELS[TTSAM],
-            f3(tt_rmse[3.0]),
-            f3(tt_rmse[13.0]),
-            '-',
-            f2(detection(t13['mean'] >= TH_V, t13.target >= TH_V)['recall']),
-            '-',
-            '-',
-            '-',
-        ]
+    f2 = '{:.2f}'.format
+    t13 = df[(df.config == TTSAM) & (df.horizon == 13.0)]
+    pos = t13.target >= TH_V
+    rows = [  # Adapted TT-SAM is evaluated by its predictive mean only
+        [LABELS[TTSAM], f2((t13['mean'] - t13.target)[pos].mean()), f2(detection(t13['mean'] >= TH_V, pos)['recall']), '-', '-']
     ]
     for name in ('On-site Pd regression', 'Station-feature regression'):
-        b = base.loc[name]
+        b = base.loc[(name, 13.0)]
         rows.append(
-            [
-                name,
-                f3(b.RMSE[3.0]),
-                f3(b.RMSE[13.0]),
-                f2(b['MMI V+ bias'][13.0]),
-                f2(b['MMI V+ recall'][13.0]),
-                f2(b['AP still to come'][7.0]),
-                f2(b['AP still to come'][13.0]),
-                f2(b['F1 combined rule'][13.0]),
-            ]
+            [name, f2(b['MMI V+ bias']), f2(b['MMI V+ recall']), f2(b['AP still to come']), f2(b['F1 combined rule'])]
         )
     runs = per_run(
-        df[df.config.isin(MAIN)],
+        df[df.config.isin(MAIN) & (df.horizon == 13.0)],
         lambda x: {
-            'rmse': rmse(x),
             'bias': (x['mean'] - x.target)[x.target >= TH_V].mean(),
             'recall': detection(x['mean'] >= TH_V, x.target >= TH_V)['recall'],
         },
     )
     for c in MAIN:
-        r = runs[runs.config == c].set_index('horizon')
+        r = runs[runs.config == c]
         a = alerts[alerts.config == c].set_index(['rule', 'horizon'])
-        ap = a.loc['Average precision over all levels', 'recall still to come']
         rows.append(
             [
                 LABELS[c],
-                mean_sd(r.rmse[3.0]),
-                mean_sd(r.rmse[13.0]),
-                mean_sd(r.bias[13.0], 2),
-                mean_sd(r.recall[13.0], 2),
-                mean_sd(ap[7.0], 2),
-                mean_sd(ap[13.0], 2),
+                mean_sd(r.bias, 2),
+                mean_sd(r.recall, 2),
+                mean_sd(a.loc[('Average precision over all levels', 13.0), 'recall still to come'], 2),
                 mean_sd(a.loc[(COMBINED, 13.0), 'F1'], 2),
             ]
         )
     boot = boot.set_index(['horizon', 'metric'])
 
-    def ci(h, metric, fmt):
-        return '{} ({}, {})'.format(*(fmt(v) for v in boot.loc[(h, metric), ['difference', 'ci_low', 'ci_high']]))
+    def ci(metric):
+        return '{} ({}, {})'.format(*(f2(v) for v in boot.loc[(13.0, metric), ['difference', 'ci_low', 'ci_high']]))
 
     rows.append(
         [
             f'{LABELS[MAIN[1]]} - {LABELS[MAIN[0]]} (95% CI)',
-            ci(3.0, 'RMSE', f3),
-            ci(13.0, 'RMSE', f3),
-            '-',
-            ci(13.0, 'MMI V+ recall', f2),
-            '-',
-            ci(13.0, 'AP still to come', f2),
-            ci(13.0, 'F1 combined rule', f2),
+            ci('MMI V+ bias'),
+            ci('MMI V+ recall'),
+            ci('AP still to come'),
+            ci('F1 combined rule'),
         ]
     )
     t = pd.DataFrame(
-        rows,
-        columns=[
-            'Model',
-            'RMSE 3 s',
-            'RMSE 13 s',
-            'MMI V+ bias 13 s',
-            'MMI V+ recall 13 s',
-            'AP still to come 7 s',
-            'AP still to come 13 s',
-            'F1 combined rule 13 s',
-        ],
+        rows, columns=['Model', 'Bias', 'Recall, mean-based alerts', 'AP, shaking still to come', 'F1, combined alerts']
     )
     save_table(t, 'table2_detection.csv')
     print(t.to_string(index=False))
