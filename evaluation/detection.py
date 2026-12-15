@@ -177,7 +177,9 @@ def lead_time_figure(df, horizon):
     a.axvspan(horizon, 40, color='#E2E8F0', zorder=0)
     for h in hs:
         a.axvline(h, c='#475569', ls='--', lw=0.9, zorder=1)
-        a.text(h, 1.01, f'{h:g}', transform=a.get_xaxis_transform(), ha='center', va='bottom', fontsize=9, color='#475569')
+        last = h == hs[-1]  # unit once, left-aligned so that it clears the 10 s label
+        a.text(h - 0.6 * last, 1.01, f'{h:g}' + ' s' * last, transform=a.get_xaxis_transform(), ha='left' if last else 'center',
+               va='bottom', fontsize=9, color='#475569')
     a.scatter(t_pga, rec.hypo_km, s=30, c='#DC2626', ec='k', lw=0.5, zorder=3)
     a.text(26.5, 0.04, f'PGA after {horizon:g} s:\n{n_late} records', transform=a.get_xaxis_transform(), ha='center',
            fontsize=9.5)

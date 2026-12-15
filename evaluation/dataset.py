@@ -15,6 +15,7 @@ from common import save_figure, save_table
 from swift_eew import paths
 from swift_eew.constants import INDONESIA, MMI_LOG_PGA, SAMPLING_RATE, TAIWAN, TEST_YEAR
 from swift_eew.data import domain_of, load_catalog
+from swift_eew.data import station_features as data_station_features
 from swift_eew.inference import haversine_km
 
 NETWORKS = {TAIWAN: 'TSMIP (Taiwan)', INDONESIA: 'BMKG (Indonesia)'}
@@ -201,37 +202,49 @@ def network_sparsity_figure(rec):
 
 
 def station_features(event='eew_847362', station='PGJM', window_s=3.0):
-    """Vertical acceleration, displacement with Pd, and cumulative CVAV at one station after the P arrival."""
+    """The four waveform features of SWIFT at one station, each at time t from all samples up to t (Section 2.2)."""
     with h5py.File(paths.COMBINED_DATASET, 'r') as f:
         g = f['data'][event]
         i = [s.decode() for s in g['station_name'][:]].index(station)
         acc, vel, dis, p = g['acc_traces'][i], g['vel_traces'][i], g['dis_traces'][i], int(g['p_picks'][i])
     t = np.arange(acc.shape[0]) / SAMPLING_RATE
     end = p + int(window_s * SAMPLING_RATE)
-    pd_i = p + int(np.argmax(np.abs(dis[p:end, 2])))
-    cvav = np.cumsum(np.linalg.norm(vel, axis=1)) / SAMPLING_RATE  # as the model feature (three-component norm)
-    cvav[: len(t)] -= cvav[p]
-    cvav[:p] = 0.0
-    fig, ax = plt.subplots(3, 1, figsize=(8, 7), sharex=True)
+    v2, d2 = (vel**2).sum(axis=1), (dis**2).sum(axis=1)
+    feats = {  # as swift_eew.data.station_features, evaluated on the traces cut at every sample
+        'A': np.maximum.accumulate(np.linalg.norm(acc, axis=1)),
+        'Pd': np.maximum.accumulate(np.abs(dis).max(axis=1)),
+        'CVAV': np.cumsum(np.sqrt(v2)) / SAMPLING_RATE,
+        'Tp': 2 * np.pi * np.sqrt(np.cumsum(d2) / (np.cumsum(v2) + 1e-8)),
+    }
+    ref = data_station_features(*(x[None, :end] for x in (acc, vel, dis)))
+    got = (np.log10(feats['Pd'][end - 1] + 1e-8), np.log10(feats['CVAV'][end - 1] + 1e-8), feats['Tp'][end - 1])
+    assert np.allclose(np.ravel(ref[:3]), got, rtol=1e-4), (ref, got)
+    comps = {'Z': 2, 'H1': 0, 'H2': 1}
+    fig, ax = plt.subplots(4, 1, figsize=(8, 9), sharex=True)
     for a in ax:
-        a.axvline(p / SAMPLING_RATE, color='red', ls='--', lw=1.5, label='P-wave arrival')
-        a.axvspan(
-            p / SAMPLING_RATE, end / SAMPLING_RATE, color='yellow', alpha=0.3, label=f'{window_s:g} s P-wave window'
-        )
+        a.axvline(p / SAMPLING_RATE, color='red', ls='--', lw=1.2)
+        a.axvspan(p / SAMPLING_RATE, end / SAMPLING_RATE, color='yellow', alpha=0.3)
         a.grid(alpha=0.3, ls=':')
-    ax[0].plot(t, acc[:, 2], 'k', lw=0.7)
-    ax[0].set_ylabel('Vertical acceleration (m/s$^2$)')
-    ax[1].plot(t, dis[: len(t), 2], 'b', lw=0.9)
-    ax[1].plot(t[pd_i], dis[pd_i, 2], 'ro', ms=7, label='$P_d$')
-    ax[1].set_ylabel('Vertical displacement (m)')
-    ax[2].plot(t, cvav[: len(t)], 'g', lw=1.2, label='CVAV (cumulative)')
-    ax[2].set(ylabel='CVAV (m)', xlabel='Time (s)')
-    for a, letter in zip(ax, 'abc'):
-        a.text(-0.08, 1.02, f'({letter})', transform=a.transAxes, fontweight='bold', fontsize=12)
-        a.legend(loc='upper right', fontsize=8)
+    for (name, k), c in zip(comps.items(), ('k', '#2563eb', '#f97316')):
+        ax[0].plot(t, acc[:, k], color=c, lw=0.6, label=name)
+        ax[1].plot(t, dis[:, k], color=c, lw=0.9, label=name)
+    ax[0].plot(t, feats['A'], color='#64748b', lw=1.6, label='A (three-component vector)')
+    ax[0].set_ylabel('Acceleration (m/s$^2$)')
+    ax[1].plot(t, feats['Pd'], color='#64748b', lw=1.6, label='$P_d$ (largest |displacement|)')
+    ax[1].set_ylabel('Displacement (m)')
+    ax[2].plot(t, feats['CVAV'], color='#15803d', lw=1.4)
+    ax[2].set_ylabel('CVAV (m)')
+    k = p + int(0.2 * SAMPLING_RATE)  # Tp of the first 0.2 s after P rests on a few samples
+    ax[3].plot(t[k:], feats['Tp'][k:], color='#7c3aed', lw=1.4)
+    ax[3].set(ylabel='$T_p$ (s)', xlabel='Time (s)')
+    for a, letter in zip(ax, 'abcd'):
+        a.text(-0.1, 1.02, f'({letter})', transform=a.transAxes, fontweight='bold', fontsize=12)
+    for a in ax[:2]:
+        a.legend(loc='upper left', bbox_to_anchor=(1.01, 1.0), fontsize=8, frameon=False)
     fig.tight_layout()
     save_figure(fig, 'features_PGJM')
-    print(f'Pd = {abs(dis[pd_i, 2]):.3e} m at {t[pd_i]:.2f} s; CVAV({window_s:g} s) = {cvav[end]:.3e} m')
+    print(f'at {window_s:g} s: Pd = {feats["Pd"][end - 1]:.3e} m, CVAV = {feats["CVAV"][end - 1]:.3e} m, '
+          f'Tp = {feats["Tp"][end - 1]:.2f} s, A = {feats["A"][end - 1]:.3f} m/s2')
 
 
 def main():
