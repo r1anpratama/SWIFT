@@ -111,6 +111,12 @@ def detection_curves_figure(shown, horizon=13.0, stem='detection_curves'):
         save_figure(fig, stem)
 
 
+def first_alerts(x, horizon=13.0):
+    """MMI V+ records at the first horizon (up to `horizon`) at which the predictive mean reaches the threshold."""
+    q = x[(x.target >= TH_V) & (x.horizon <= horizon) & (x['mean'] >= TH_V)]
+    return q.sort_values('horizon').groupby(['event', 'station']).first()
+
+
 def lead_time(df, shown, horizon=13.0):
     """Lead times at 13 s (Section 3.2.2), first-crossing alerts over 3-13 s, and Figure 8."""
     x = df[df.config.isin(MAIN) & (df.horizon == horizon)]
@@ -127,12 +133,11 @@ def lead_time(df, shown, horizon=13.0):
         alert = p['mean'] >= TH_V
         warned = alert & (p.lead_s > 0)
         # alert at the first horizon (3-13 s) at which the mean reaches the threshold; a warning if before the PGA
-        q = df[(df.run == run) & (df.target >= TH_V) & (df.horizon <= horizon)]
-        first = q[q['mean'] >= TH_V].sort_values('horizon').groupby(['event', 'station']).first()
+        first = first_alerts(df[df.run == run], horizon)
         first_warned = first[first.lead_s > 0]
         neg = df[(df.run == run) & (df.target < TH_V) & (df.horizon <= horizon)]
         fa_ever = neg[neg['mean'] >= TH_V].groupby(['event', 'station']).ngroups
-        tp_ever = q[q['mean'] >= TH_V].groupby(['event', 'station']).ngroups
+        tp_ever = len(first)
         fa_fixed = int(((g.target < TH_V) & (g['mean'] >= TH_V)).sum())
         rows.append(
             {
@@ -195,26 +200,36 @@ def lead_time_figure(rec, shown, horizon):
         )
         for bar, n, (_, _, tot) in zip(bars, counts, cats):
             ax[1].text(bar.get_x() + 0.1, bar.get_height() + 1, f'{n}/{tot}', ha='center', fontsize=7, rotation=90)
-        lead = rec.lead_s.values[det & (rec.lead_s.values > 0)]
-        ax[2].scatter(
-            np.full(len(lead), k) + np.linspace(-0.12, 0.12, max(len(lead), 1))[: len(lead)],
-            lead,
-            color=COLORS[c],
-            ec='k',
-            lw=0.5,
-            s=35,
-        )
-        if len(lead):
-            ax[2].plot([k - 0.25, k + 0.25], [np.median(lead)] * 2, c='k', lw=2)
+        fixed = rec.lead_s.values[det & (rec.lead_s.values > 0)]
+        first = first_alerts(shown[c], horizon).lead_s
+        for dx, lead, filled in ((-0.19, fixed, True), (0.19, first[first > 0].values, False)):
+            ax[2].scatter(
+                np.full(len(lead), k + dx) + np.linspace(-0.08, 0.08, max(len(lead), 1))[: len(lead)],
+                lead,
+                fc=COLORS[c] if filled else 'white',
+                ec='k' if filled else COLORS[c],
+                lw=0.5 if filled else 1.1,
+                s=26,
+            )
+            if len(lead):
+                ax[2].plot([k + dx - 0.14, k + dx + 0.14], [np.median(lead)] * 2, c='k', lw=2)
+        if not len(fixed) and not (first > 0).any():
+            ax[2].text(k, 1, 'no alerts', ha='center', fontsize=9, color='#475569')
     ax[1].set_xticks(range(3))
     ax[1].set_xticklabels([c[0] for c in cats])
     ax[1].set(ylabel='MMI V+ records (%)', ylim=(0, 115))
     ax[1].set_title('(b) MMI V+ detection by alert time', loc='left')
     ax[1].legend(fontsize=7.5, loc='upper left')
     ax[2].set_xticks(range(len(shown)))
+    ax[2].set_xlim(-0.5, len(shown) - 0.5)  # keep an empty first column inside the panel
     ax[2].set_xticklabels([LABELS[c].replace(' ', '\n', 1) for c in shown])
     ax[2].set_ylabel('Lead time of warned MMI V+ records (s)')
     ax[2].set_title('(c) Delivered lead time (median: bar)', loc='left')
+    kinds = [
+        plt.Line2D([], [], ls='', marker='o', mfc='#94A3B8', mec='k', label=f'Alert at {horizon:g} s'),
+        plt.Line2D([], [], ls='', marker='o', mfc='white', mec='#64748B', label=f'First alert, 3–{horizon:g} s'),
+    ]
+    ax[2].legend(handles=kinds, fontsize=8, loc='upper left')
     for a in ax:
         a.grid(alpha=0.3, ls=':')
     fig.tight_layout()
